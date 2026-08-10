@@ -6,7 +6,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { useAppStore } from './stores/appStore';
 
 export default function App() {
-  const { initialize, selectedWorkspaceId } = useAppStore();
+  const initialize = useAppStore((s) => s.initialize);
 
   useEffect(() => {
     initialize();
@@ -24,7 +24,7 @@ export default function App() {
           <Sidebar />
 
           {/* Main content area */}
-          <MainContent workspaceId={selectedWorkspaceId} />
+          <MainContent />
         </div>
       </div>
     </ErrorBoundary>

@@ -76,10 +76,8 @@ export class SecretStore {
    */
   async getSecrets(
     serverId: string,
-    scope: 'global' | 'workspace',
-    workspaceId?: string
   ): Promise<Record<string, string>> {
-    const prefix = this.getPrefix(serverId, scope, workspaceId);
+    const prefix = this.getPrefix(serverId);
 
     return safeKeytarOperation(
       async () => {
@@ -104,10 +102,8 @@ export class SecretStore {
    */
   async getSecretKeys(
     serverId: string,
-    scope: 'global' | 'workspace',
-    workspaceId?: string
   ): Promise<string[]> {
-    const prefix = this.getPrefix(serverId, scope, workspaceId);
+    const prefix = this.getPrefix(serverId);
 
     return safeKeytarOperation(
       async () => {
@@ -134,10 +130,8 @@ export class SecretStore {
     serverId: string,
     key: string,
     value: string,
-    scope: 'global' | 'workspace',
-    workspaceId?: string
   ): Promise<void> {
-    const account = this.getAccount(serverId, key, scope, workspaceId);
+    const account = this.getAccount(serverId, key);
 
     if (!keytarAvailable) {
       throw new Error(keytarErrorMessage || 'Secure storage unavailable');
@@ -171,10 +165,8 @@ export class SecretStore {
   async deleteSecret(
     serverId: string,
     key: string,
-    scope: 'global' | 'workspace',
-    workspaceId?: string
   ): Promise<boolean> {
-    const account = this.getAccount(serverId, key, scope, workspaceId);
+    const account = this.getAccount(serverId, key);
 
     return safeKeytarOperation(
       () => keytar.deletePassword(SERVICE_NAME, account),
@@ -204,41 +196,27 @@ export class SecretStore {
   }
 
   /**
-   * Get merged secrets (global + workspace, workspace overrides global)
+   * Секреты сервера. Метод оставлен ради вызывающего кода: слияния больше нет,
+   * набор один — см. getPrefix.
    */
-  async getMergedSecrets(serverId: string, workspaceId: string): Promise<Record<string, string>> {
-    const globalSecrets = await this.getSecrets(serverId, 'global');
-    const workspaceSecrets = await this.getSecrets(serverId, 'workspace', workspaceId);
-
-    return {
-      ...globalSecrets,
-      ...workspaceSecrets,
-    };
+  async getMergedSecrets(serverId: string): Promise<Record<string, string>> {
+    return this.getSecrets(serverId);
   }
 
   /**
    * Get account key for keytar
    */
-  private getAccount(
-    serverId: string,
-    key: string,
-    scope: 'global' | 'workspace',
-    workspaceId?: string
-  ): string {
-    return `${this.getPrefix(serverId, scope, workspaceId)}${key}`;
+  private getAccount(serverId: string, key: string): string {
+    return `${this.getPrefix(serverId)}${key}`;
   }
 
   /**
    * Get prefix for secrets
    */
-  private getPrefix(
-    serverId: string,
-    scope: 'global' | 'workspace',
-    workspaceId?: string
-  ): string {
-    if (scope === 'workspace' && workspaceId) {
-      return `${serverId}:workspace:${workspaceId}:`;
-    }
+  // Секреты у сервера одни на всё приложение: разбиение по workspace убрано
+  // вместе с самими workspace — оно требовало настраивать один сервер заново
+  // в каждом проекте, чего никто не делал.
+  private getPrefix(serverId: string): string {
     return `${serverId}:${GLOBAL_SCOPE}:`;
   }
 
@@ -317,92 +295,56 @@ export class SecretStore {
    * Looks up in workspace-specific secrets first, then falls back to global
    *
    * @param keyName - The secret key name (e.g., "API_KEY", "AUTH_TOKEN")
-   * @param workspaceId - The workspace ID to check for workspace-specific overrides
    * @returns The secret value or undefined if not found
    */
-  getSecret(keyName: string, workspaceId: string): string | undefined {
-    // Note: This is synchronous for simplicity in executor context
-    // We cache secrets on load for MCP Tools
-    const cached = this.mcpToolsSecretsCache.get(workspaceId);
-    if (cached) {
-      return cached[keyName];
-    }
-    return undefined;
+  getSecret(keyName: string): string | undefined {
+    return this.mcpToolsSecretsCache?.[keyName];
   }
 
   /**
    * Cache for MCP Tools secrets (per workspace)
    */
-  private mcpToolsSecretsCache = new Map<string, Record<string, string>>();
+  private mcpToolsSecretsCache: Record<string, string> | null = null;
 
   /**
    * Load MCP Tools secrets into cache for a workspace
    * Priority: app global < mcp-tools global < mcp-tools workspace
    */
-  async loadMcpToolsSecrets(workspaceId: string): Promise<void> {
-    // Same priority as regular servers: app global < server global < server workspace
-    const appGlobalSecrets = await this.getSecrets('__app__', 'global');
-    const mcpToolsGlobalSecrets = await this.getSecrets(this.MCP_TOOLS_SERVER_ID, 'global');
-    const mcpToolsWorkspaceSecrets = await this.getSecrets(this.MCP_TOOLS_SERVER_ID, 'workspace', workspaceId);
+  async loadMcpToolsSecrets(): Promise<void> {
+    const appGlobalSecrets = await this.getSecrets('__app__');
+    const mcpToolsSecrets = await this.getSecrets(this.MCP_TOOLS_SERVER_ID);
 
-    const merged = {
-      ...appGlobalSecrets,
-      ...mcpToolsGlobalSecrets,
-      ...mcpToolsWorkspaceSecrets,
-    };
-
-    this.mcpToolsSecretsCache.set(workspaceId, merged);
+    this.mcpToolsSecretsCache = { ...appGlobalSecrets, ...mcpToolsSecrets };
   }
 
   /**
    * Clear MCP Tools secrets cache
    */
   clearMcpToolsSecretsCache(): void {
-    this.mcpToolsSecretsCache.clear();
+    this.mcpToolsSecretsCache = null;
   }
 
   /**
-   * Get all MCP Tools secret keys (no values) for a workspace
+   * Get all MCP Tools secret keys (no values)
    */
-  async getMcpToolsSecretKeys(workspaceId: string): Promise<string[]> {
-    const globalKeys = await this.getSecretKeys(this.MCP_TOOLS_SERVER_ID, 'global');
-    const workspaceKeys = await this.getSecretKeys(this.MCP_TOOLS_SERVER_ID, 'workspace', workspaceId);
-    return [...new Set([...globalKeys, ...workspaceKeys])];
+  async getMcpToolsSecretKeys(): Promise<string[]> {
+    return this.getSecretKeys(this.MCP_TOOLS_SERVER_ID);
   }
 
   /**
    * Set an MCP Tools secret
    */
-  async setMcpToolsSecret(
-    key: string,
-    value: string,
-    scope: 'global' | 'workspace',
-    workspaceId?: string
-  ): Promise<void> {
-    await this.setSecret(this.MCP_TOOLS_SERVER_ID, key, value, scope, workspaceId);
-    // Clear cache to reload on next access
-    if (workspaceId) {
-      this.mcpToolsSecretsCache.delete(workspaceId);
-    } else {
-      this.mcpToolsSecretsCache.clear();
-    }
+  async setMcpToolsSecret(key: string, value: string): Promise<void> {
+    await this.setSecret(this.MCP_TOOLS_SERVER_ID, key, value);
+    this.clearMcpToolsSecretsCache();
   }
 
   /**
    * Delete an MCP Tools secret
    */
-  async deleteMcpToolsSecret(
-    key: string,
-    scope: 'global' | 'workspace',
-    workspaceId?: string
-  ): Promise<boolean> {
-    const result = await this.deleteSecret(this.MCP_TOOLS_SERVER_ID, key, scope, workspaceId);
-    // Clear cache
-    if (workspaceId) {
-      this.mcpToolsSecretsCache.delete(workspaceId);
-    } else {
-      this.mcpToolsSecretsCache.clear();
-    }
+  async deleteMcpToolsSecret(key: string): Promise<boolean> {
+    const result = await this.deleteSecret(this.MCP_TOOLS_SERVER_ID, key);
+    this.clearMcpToolsSecretsCache();
     return result;
   }
 

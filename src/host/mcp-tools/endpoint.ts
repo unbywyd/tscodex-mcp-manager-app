@@ -45,8 +45,7 @@ export function setupMcpToolsEndpoint(router: Router, ctx: McpToolsEndpointConte
       const projectRoot = req.headers['x-project-root'] as string | undefined;
       const clientType = req.headers['x-client-type'] as string | undefined;
 
-      // Load secrets for this workspace into cache before execution
-      await secretStore.loadMcpToolsSecrets(workspaceId);
+      await secretStore.loadMcpToolsSecrets();
 
       const response = await mcpServer.handleRequest(request, {
         workspaceId,

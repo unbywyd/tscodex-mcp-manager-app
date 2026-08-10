@@ -274,9 +274,8 @@ Click the **✨ AI** button when creating tools/resources to generate definition
 
 ### AI Assistant
 
-The AI Assistant provides an OpenAI-compatible proxy that MCP servers can use for AI capabilities.
-
-#### Configuration
+Used to generate tool and resource definitions from a natural language
+description — nothing else. Configure it once and the ✨ button starts working.
 
 1. Go to **Settings > AI Assistant**
 2. Enter your OpenAI-compatible API credentials:
@@ -285,44 +284,7 @@ The AI Assistant provides an OpenAI-compatible proxy that MCP servers can use fo
    - **Default Model**: Model to use (e.g., `gpt-4o-mini`)
 3. Click **Verify & Save**
 
-#### How It Works
-
-When an MCP server has AI access enabled, MCP Manager:
-1. Injects `MCP_AI_PROXY_URL` and `MCP_AI_PROXY_TOKEN` environment variables
-2. Server uses these to make AI requests through MCP Manager's proxy
-3. MCP Manager forwards requests to the configured AI provider
-4. Your actual API key is never exposed to the server
-
-#### Enabling AI Access for Servers
-
-1. Open server detail page
-2. Go to **Permissions** tab
-3. In the **AI Access** section, toggle **"Allow AI Access"**
-4. Optionally configure:
-   - **Allowed Models**: Restrict which models the server can use
-   - **Rate Limit**: Max requests per minute (0 = unlimited)
-
-#### Global Access Token
-
-For external tools or testing, you can generate a global access token:
-
-1. Go to **Settings > AI Assistant > Global Access**
-2. Click **Copy Token** to get the token
-3. Use with the proxy URL: `http://127.0.0.1:4040/api/ai/proxy/v1`
-
-```bash
-curl http://127.0.0.1:4040/api/ai/proxy/v1/chat/completions \
-  -H "Authorization: Bearer YOUR_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"model": "gpt-4o-mini", "messages": [{"role": "user", "content": "Hello!"}]}'
-```
-
-#### Usage Statistics
-
-View AI usage stats in **Settings > AI Assistant > Usage Stats**:
-- Total requests and tokens
-- Per-server breakdown
-- Request history log
+The key stays in MCP Manager and is never passed to servers.
 
 ### Permissions System
 
@@ -335,7 +297,6 @@ MCP Manager provides granular control over what each server can access.
 | **Environment** | System environment variables passed to server |
 | **Context** | Workspace/session information |
 | **Secrets** | Which secret keys from Secret Store |
-| **AI Access** | AI Assistant proxy access |
 
 #### Environment Permissions
 
@@ -469,7 +430,7 @@ POST /api/sessions/disconnect
 │  │  │  (REST)      │ │ (Proxy)      │ │ (Spawn/Kill)   │  │  │
 │  │  └──────────────┘ └──────────────┘ └────────────────┘  │  │
 │  │  ┌──────────────┐ ┌──────────────┐ ┌────────────────┐  │  │
-│  │  │  WebSocket   │ │  AI Proxy    │ │  MCP Tools     │  │  │
+│  │  │  WebSocket   │ │  MCP Gateway │ │  MCP Tools     │  │  │
 │  │  │  (Events)    │ │  (OpenAI)    │ │  (Dynamic)     │  │  │
 │  │  └──────────────┘ └──────────────┘ └────────────────┘  │  │
 │  └────────────────────────────────────────────────────────┘  │
@@ -506,8 +467,7 @@ Structure:
 ├── config/
 │   ├── servers.json      # Server templates
 │   ├── workspaces.json   # Workspace configs
-│   ├── mcp-tools.json    # Dynamic tools
-│   └── ai-usage.json     # AI usage stats
+│   └── mcp-tools.json    # Dynamic tools
 └── logs/
     └── main.log
 ```
@@ -544,13 +504,6 @@ Structure:
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | POST | `/mcp/:serverId/:workspaceId/*` | Proxy MCP requests |
-
-### AI Proxy
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/api/ai/proxy/v1/models` | List available models |
-| POST | `/api/ai/proxy/v1/chat/completions` | Chat completion |
 
 ### WebSocket
 

@@ -2,7 +2,6 @@ import { useState, useEffect } from 'react';
 import { Key, Plus, Trash2, Eye, EyeOff, Save, Info, AlertCircle, Loader2 } from 'lucide-react';
 
 interface SecretsViewProps {
-  workspaceId: string;
 }
 
 interface SecretEntry {
@@ -22,7 +21,7 @@ const scopeColors = {
   workspace: { bg: 'bg-blue-600', text: 'text-blue-200', label: 'Workspace' },
 };
 
-export function SecretsView({ workspaceId }: SecretsViewProps) {
+export function SecretsView({}: SecretsViewProps) {
   const [secrets, setSecrets] = useState<SecretEntry[]>([]);
   const [showValues, setShowValues] = useState<Record<string, boolean>>({});
   const [isLoading, setIsLoading] = useState(true);
@@ -31,10 +30,8 @@ export function SecretsView({ workspaceId }: SecretsViewProps) {
   const [keyErrors, setKeyErrors] = useState<Record<number, string>>({});
   const [error, setError] = useState<string | null>(null);
 
-  // Determine scope based on workspaceId
-  const isGlobal = workspaceId === 'global';
-  const scope = isGlobal ? 'global' : 'workspace';
-  const scopeInfo = isGlobal ? scopeColors.global : scopeColors.workspace;
+  // Секреты одни на приложение: разделение на global/workspace убрано.
+  const scopeInfo = scopeColors.global;
 
   // Prefix for secret keys
   const SECRET_PREFIX = 'SECRET_';
@@ -54,17 +51,13 @@ export function SecretsView({ workspaceId }: SecretsViewProps) {
   // Load secrets on mount
   useEffect(() => {
     loadSecrets();
-  }, [workspaceId]);
+  }, []);
 
   const loadSecrets = async () => {
     setIsLoading(true);
     setError(null);
     try {
-      const serverSecrets = await window.electronAPI?.getSecrets(
-        GLOBAL_SERVER_ID,
-        scope,
-        scope === 'workspace' ? workspaceId : undefined
-      );
+      const serverSecrets = await window.electronAPI?.getSecrets(GLOBAL_SERVER_ID);
 
       if (serverSecrets) {
         setSecrets(
@@ -173,24 +166,13 @@ export function SecretsView({ workspaceId }: SecretsViewProps) {
       for (const secret of secrets) {
         // Delete marked secrets
         if (secret.isDeleted && secret.key) {
-          await window.electronAPI?.deleteSecret(
-            GLOBAL_SERVER_ID,
-            secret.key,
-            scope,
-            scope === 'workspace' ? workspaceId : undefined
-          );
+          await window.electronAPI?.deleteSecret(GLOBAL_SERVER_ID, secret.key);
           continue;
         }
 
         // Save new or modified secrets
         if ((secret.isNew || secret.isDirty) && secret.key && secret.value) {
-          await window.electronAPI?.setSecret(
-            GLOBAL_SERVER_ID,
-            secret.key,
-            secret.value,
-            scope,
-            scope === 'workspace' ? workspaceId : undefined
-          );
+          await window.electronAPI?.setSecret(GLOBAL_SERVER_ID, secret.key, secret.value);
         }
       }
       await loadSecrets();
@@ -226,7 +208,7 @@ export function SecretsView({ workspaceId }: SecretsViewProps) {
       <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div className="flex items-center gap-3">
           <h3 className="text-sm font-medium text-gray-400">
-            {isGlobal ? 'Global Secrets' : 'Workspace Secrets'}
+            Secrets
           </h3>
           <span
             className={`px-2 py-0.5 text-xs font-medium rounded ${scopeInfo.bg} ${scopeInfo.text}`}
@@ -280,7 +262,7 @@ export function SecretsView({ workspaceId }: SecretsViewProps) {
               <div className="text-center max-w-md">
                 <h3 className="text-xl font-semibold text-white mb-2">No Secrets Configured</h3>
                 <p className="text-gray-400 mb-6 leading-relaxed">
-                  {isGlobal
+                  {true
                     ? 'Add secrets to securely store API keys, tokens, and other sensitive information that will be available to all MCP servers.'
                     : 'Add workspace-specific secrets that will override global secrets for this workspace. Leave empty to use global secrets.'}
                 </p>
@@ -393,7 +375,7 @@ export function SecretsView({ workspaceId }: SecretsViewProps) {
                     </span>{' '}
                     secrets (lowest priority)
                   </li>
-                  {!isGlobal && (
+                  {false && (
                     <li>
                       <span className="px-1.5 py-0.5 text-xs font-medium rounded bg-blue-600 text-blue-200">
                         Workspace
@@ -405,11 +387,12 @@ export function SecretsView({ workspaceId }: SecretsViewProps) {
                     <span className="px-1.5 py-0.5 text-xs font-medium rounded bg-emerald-600 text-emerald-200">
                       Server
                     </span>{' '}
-                    secrets override {isGlobal ? 'global' : 'workspace'} (highest priority)
+                    secrets override {true
+                    ? 'global' : 'workspace'} (highest priority)
                   </li>
                 </ol>
                 <p className="text-sm text-gray-500 mt-2">
-                  {isGlobal
+                  {true
                     ? 'Global secrets apply to all workspaces unless overridden.'
                     : 'Workspace secrets override global secrets. Use "Reset to Global" to clear workspace-specific secrets.'}
                 </p>

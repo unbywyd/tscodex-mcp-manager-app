@@ -6,13 +6,12 @@ import {
   Loader2,
   CheckCircle,
   XCircle,
-  AlertCircle,
   Server,
   Wrench,
   MessageSquare,
   FileText,
 } from 'lucide-react';
-import type { InstallType } from '../../../shared/types';
+import type { InstallType, ServerTransport } from '../../../shared/types';
 import { getApiBase } from '../../lib/api';
 
 type AddServerStep = 'select-type' | 'configure' | 'verifying' | 'result';
@@ -37,6 +36,10 @@ interface AddServerFlowProps {
 export function AddServerFlow({ onClose, onServerAdded }: AddServerFlowProps) {
   const [step, setStep] = useState<AddServerStep>('select-type');
   const [installType, setInstallType] = useState<InstallType | null>(null);
+  // stdio по умолчанию: это транспорт из спецификации MCP, на нём работает вся
+  // публичная экосистема. HTTP — наше соглашение, оно требует писать сервер
+  // специально под менеджер.
+  const [transport, setTransport] = useState<ServerTransport>('stdio');
 
   // Form state
   const [packageName, setPackageName] = useState('');
@@ -183,6 +186,7 @@ export function AddServerFlow({ onClose, onServerAdded }: AddServerFlowProps) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           installType,
+          transport,
           packageName: installType !== 'local' ? packageName : undefined,
           // Only send packageVersion if it's actually set (not empty string)
           packageVersion: installType !== 'local' && resolvedPackageVersion ? resolvedPackageVersion : undefined,
@@ -442,17 +446,41 @@ export function AddServerFlow({ onClose, onServerAdded }: AddServerFlowProps) {
                 </>
               )}
 
-              <div className="card p-4 bg-bg-tertiary border-dashed">
-                <div className="flex items-start gap-3">
-                  <AlertCircle className="w-5 h-5 text-yellow-500 flex-shrink-0 mt-0.5" />
-                  <div>
-                    <p className="text-sm text-gray-400">
-                      <strong>Compatibility Note:</strong> The server must be built with{' '}
-                      <code className="text-primary">@tscodex/mcp-sdk</code> to be fully compatible.
-                      After adding, we'll verify the server responds to health checks and metadata requests.
-                    </p>
-                  </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-400 mb-2">
+                  Transport
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  {([
+                    {
+                      value: 'stdio' as const,
+                      title: 'stdio',
+                      hint: 'Standard MCP — works with any published server',
+                    },
+                    {
+                      value: 'http' as const,
+                      title: 'HTTP',
+                      hint: 'Server opens MCP_PORT and answers /health',
+                    },
+                  ]).map((option) => (
+                    <button
+                      key={option.value}
+                      onClick={() => setTransport(option.value)}
+                      className={`card p-3 text-left transition-colors ${
+                        transport === option.value
+                          ? 'border-primary bg-primary/5'
+                          : 'hover:border-gray-600'
+                      }`}
+                    >
+                      <div className="font-medium text-sm text-gray-200">{option.title}</div>
+                      <div className="text-xs text-gray-500 mt-1">{option.hint}</div>
+                    </button>
+                  ))}
                 </div>
+                <p className="text-xs text-gray-500 mt-2">
+                  Leave stdio unless the server was written specifically for this
+                  manager. HTTP is our own convention, not part of MCP.
+                </p>
               </div>
             </div>
           )}

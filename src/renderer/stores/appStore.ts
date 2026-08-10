@@ -5,7 +5,6 @@
 import { create } from 'zustand';
 import type {
   ServerInfo,
-  WorkspaceConfig,
   UserProfile,
   ServerEvent,
   AppEvent,
@@ -40,20 +39,23 @@ function debounce<T extends (...args: unknown[]) => unknown>(
   };
 }
 
-// Workspace server config (enabled state per workspace)
-interface WorkspaceServerConfig {
-  enabled: boolean;
+/** Подключённый клиент: Claude Code, Cursor, VS Code. */
+export interface ClientSession {
+  sessionId: string;
+  clientType: string;
+  clientInstanceId: string;
+  projectRoot: string;
+  lastSeenAt: number;
+  mcpEndpoints?: Record<string, string>;
 }
 
 interface AppState {
   // Data
   servers: ServerInfo[];
-  workspaces: WorkspaceConfig[];
+  sessions: ClientSession[];
   profile: UserProfile | null;
-  workspaceServerConfigs: Record<string, Record<string, WorkspaceServerConfig>>; // workspaceId -> serverId -> config
 
   // UI state
-  selectedWorkspaceId: string;
   selectedTab: 'servers' | 'secrets';
   isLoading: boolean;
   error: string | null;
@@ -67,11 +69,9 @@ interface AppState {
   connectWebSocket: () => void;
   handleEvent: (event: ServerEvent | AppEvent) => void;
   fetchServers: () => Promise<void>;
-  fetchWorkspaces: () => Promise<void>;
+  fetchSessions: () => Promise<void>;
   fetchProfile: () => Promise<void>;
-  fetchWorkspaceServerConfigs: (workspaceId: string) => Promise<void>;
 
-  setSelectedWorkspace: (id: string) => void;
   setSelectedTab: (tab: 'servers' | 'secrets') => void;
 
   // Server actions
@@ -86,15 +86,6 @@ interface AppState {
   checkAllServerUpdates: () => Promise<void>;
   refreshServerMetadata: (serverId: string) => Promise<void>;
 
-  // Workspace actions
-  createWorkspace: (label: string, projectRoot: string) => Promise<void>;
-  updateWorkspace: (id: string, label: string, projectRoot?: string) => Promise<void>;
-  deleteWorkspace: (id: string) => Promise<void>;
-  resetWorkspace: (id: string) => Promise<void>;
-  resetWorkspaceSecrets: (workspaceId: string) => Promise<void>;
-  setServerEnabledForWorkspace: (workspaceId: string, serverId: string, enabled: boolean) => Promise<void>;
-  isServerEnabledForWorkspace: (workspaceId: string, serverId: string) => boolean;
-
   // Auth actions
   login: (fullName: string, email: string) => Promise<void>;
   logout: () => Promise<void>;
@@ -103,10 +94,8 @@ interface AppState {
 export const useAppStore = create<AppState>((set, get) => ({
   // Initial state
   servers: [],
-  workspaces: [],
+  sessions: [],
   profile: null,
-  workspaceServerConfigs: {},
-  selectedWorkspaceId: 'global',
   selectedTab: 'servers',
   isLoading: false,
   error: null,
@@ -124,7 +113,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       // Fetch initial data
       await Promise.all([
         get().fetchServers(),
-        get().fetchWorkspaces(),
+        get().fetchSessions(),
         get().fetchProfile(),
       ]);
 
@@ -209,16 +198,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       useAppStore.getState().fetchServers();
     }, 300);
 
-    const debouncedFetchWorkspaces = debounce(() => {
-      useAppStore.getState().fetchWorkspaces();
-    }, 300);
-
-    const debouncedFetchWorkspaceServerConfigs = debounce(() => {
-      const state = useAppStore.getState();
-      const workspaceId = state.selectedWorkspaceId;
-      if (workspaceId && workspaceId !== 'global') {
-        state.fetchWorkspaceServerConfigs(workspaceId);
-      }
+    const debouncedFetchSessions = debounce(() => {
+      useAppStore.getState().fetchSessions();
     }, 300);
 
     return (event: ServerEvent | AppEvent) => {
@@ -226,27 +207,21 @@ export const useAppStore = create<AppState>((set, get) => ({
       if ('serverId' in event) {
         // Server event - use debounced fetch
         debouncedFetchServers();
-      } else if (event.type === 'workspace-created' || event.type === 'workspace-updated' || event.type === 'workspace-deleted') {
-        debouncedFetchWorkspaces();
-        // Also refresh servers and workspace server configs since enabled/disabled may have changed
-        debouncedFetchServers();
-        debouncedFetchWorkspaceServerConfigs();
+      } else if (event.type === 'session-connected' || event.type === 'session-disconnected') {
+        debouncedFetchSessions();
       } else if (event.type === 'profile-updated') {
         get().fetchProfile();
       }
     };
   })(),
 
-  // Fetch servers (with status filtered by selected workspace)
+  // Fetch servers
   fetchServers: async () => {
     const fetchTimestamp = Date.now();
     lastFetchTimestamp = fetchTimestamp;
 
     try {
-      const workspaceId = get().selectedWorkspaceId;
-      const url = workspaceId && workspaceId !== 'global'
-        ? `${getApiBase()}/servers?workspaceId=${encodeURIComponent(workspaceId)}`
-        : `${getApiBase()}/servers`;
+      const url = `${getApiBase()}/servers`;
 
       const response = await fetch(url);
       const data = await response.json();
@@ -299,17 +274,17 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
-  // Fetch workspaces
-  fetchWorkspaces: async () => {
+  // Кто сейчас подключён к менеджеру
+  fetchSessions: async () => {
     try {
-      const response = await fetch(`${getApiBase()}/workspaces`);
+      const response = await fetch(`${getApiBase()}/sessions`);
       const data = await response.json();
 
       if (data.success) {
-        set({ workspaces: data.workspaces });
+        set({ sessions: data.sessions || [] });
       }
     } catch (error) {
-      console.error('Failed to fetch workspaces:', error);
+      console.error('Failed to fetch sessions:', error);
     }
   },
 
@@ -327,37 +302,6 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
-  // Fetch workspace server configs
-  fetchWorkspaceServerConfigs: async (workspaceId: string) => {
-    if (workspaceId === 'global') return;
-
-    try {
-      const response = await fetch(`${getApiBase()}/workspaces/${workspaceId}/servers`);
-      const data = await response.json();
-
-      if (data.success) {
-        set((state) => ({
-          workspaceServerConfigs: {
-            ...state.workspaceServerConfigs,
-            [workspaceId]: data.servers || {},
-          },
-        }));
-      }
-    } catch (error) {
-      console.error('Failed to fetch workspace server configs:', error);
-    }
-  },
-
-  // Select workspace
-  setSelectedWorkspace: (id: string) => {
-    set({ selectedWorkspaceId: id });
-    // Fetch server configs for non-global workspace
-    if (id !== 'global') {
-      get().fetchWorkspaceServerConfigs(id);
-    }
-    // Refresh servers to show correct status for selected workspace
-    get().fetchServers();
-  },
 
   // Select tab
   setSelectedTab: (tab: 'servers' | 'secrets') => {
@@ -403,7 +347,6 @@ export const useAppStore = create<AppState>((set, get) => ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           serverId,
-          workspaceId: 'global',
         }),
       });
 
@@ -450,7 +393,6 @@ export const useAppStore = create<AppState>((set, get) => ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           serverId,
-          workspaceId: 'global',
         }),
       });
 
@@ -493,7 +435,6 @@ export const useAppStore = create<AppState>((set, get) => ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           serverId,
-          workspaceId: 'global',
         }),
       });
 
@@ -639,162 +580,6 @@ export const useAppStore = create<AppState>((set, get) => ({
       console.error('Failed to refresh server metadata:', error);
       throw error;
     }
-  },
-
-  // Create workspace
-  createWorkspace: async (label: string, projectRoot: string) => {
-    try {
-      const response = await fetch(`${getApiBase()}/workspaces`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ label, projectRoot, source: 'manual' }),
-      });
-
-      const data = await response.json();
-      if (!data.success) {
-        throw new Error(data.error);
-      }
-
-      await get().fetchWorkspaces();
-
-      // Auto-select the newly created workspace
-      if (data.workspace?.id) {
-        set({ selectedWorkspaceId: data.workspace.id });
-      }
-    } catch (error) {
-      console.error('Failed to create workspace:', error);
-      throw error;
-    }
-  },
-
-  // Update workspace
-  updateWorkspace: async (id: string, label: string, projectRoot?: string) => {
-    try {
-      const body: { label: string; projectRoot?: string } = { label };
-      if (projectRoot !== undefined) {
-        body.projectRoot = projectRoot;
-      }
-      const response = await fetch(`${getApiBase()}/workspaces/${id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
-
-      const data = await response.json();
-      if (!data.success) {
-        throw new Error(data.error);
-      }
-
-      await get().fetchWorkspaces();
-    } catch (error) {
-      console.error('Failed to update workspace:', error);
-      throw error;
-    }
-  },
-
-  // Delete workspace
-  deleteWorkspace: async (id: string) => {
-    try {
-      const response = await fetch(`${getApiBase()}/workspaces/${id}`, {
-        method: 'DELETE',
-      });
-
-      const data = await response.json();
-      if (!data.success) {
-        throw new Error(data.error);
-      }
-
-      // Switch to global if deleted workspace was selected
-      if (get().selectedWorkspaceId === id) {
-        set({ selectedWorkspaceId: 'global' });
-      }
-
-      await get().fetchWorkspaces();
-    } catch (error) {
-      console.error('Failed to delete workspace:', error);
-      throw error;
-    }
-  },
-
-  // Reset workspace to Global defaults (clear all server config overrides)
-  resetWorkspace: async (id: string) => {
-    try {
-      const response = await fetch(`${getApiBase()}/workspaces/${id}/reset`, {
-        method: 'POST',
-      });
-
-      const data = await response.json();
-      if (!data.success) {
-        throw new Error(data.error);
-      }
-
-      // Clear local cache of workspace server configs
-      set((state) => {
-        const newConfigs = { ...state.workspaceServerConfigs };
-        delete newConfigs[id];
-        return { workspaceServerConfigs: newConfigs };
-      });
-
-      // Refresh workspace data
-      await get().fetchWorkspaceServerConfigs(id);
-    } catch (error) {
-      console.error('Failed to reset workspace:', error);
-      throw error;
-    }
-  },
-
-  // Reset workspace secrets (delete all workspace-specific secrets)
-  resetWorkspaceSecrets: async (workspaceId: string) => {
-    try {
-      // Get all workspace secrets and delete them
-      const secrets = await window.electronAPI?.getSecrets('__app__', 'workspace', workspaceId);
-      if (secrets) {
-        for (const key of Object.keys(secrets)) {
-          await window.electronAPI?.deleteSecret('__app__', key, 'workspace', workspaceId);
-        }
-      }
-    } catch (error) {
-      console.error('Failed to reset workspace secrets:', error);
-      throw error;
-    }
-  },
-
-  // Set server enabled/disabled for workspace
-  setServerEnabledForWorkspace: async (workspaceId: string, serverId: string, enabled: boolean) => {
-    try {
-      const response = await fetch(`${getApiBase()}/workspaces/${workspaceId}/servers/${serverId}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ enabled }),
-      });
-
-      const data = await response.json();
-      if (!data.success) {
-        throw new Error(data.error);
-      }
-
-      // Update local state
-      set((state) => ({
-        workspaceServerConfigs: {
-          ...state.workspaceServerConfigs,
-          [workspaceId]: {
-            ...(state.workspaceServerConfigs[workspaceId] || {}),
-            [serverId]: { enabled },
-          },
-        },
-      }));
-    } catch (error) {
-      console.error('Failed to set server enabled for workspace:', error);
-      throw error;
-    }
-  },
-
-  // Check if server is enabled for workspace (defaults to true if no config)
-  isServerEnabledForWorkspace: (workspaceId: string, serverId: string): boolean => {
-    if (workspaceId === 'global') return true;
-    const config = get().workspaceServerConfigs[workspaceId]?.[serverId];
-    // Default to true (enabled) if no explicit config
-    return config?.enabled !== false;
   },
 
   // Login

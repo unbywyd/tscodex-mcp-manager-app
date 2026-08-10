@@ -8,7 +8,7 @@ import type { WorkspaceSession, ClientType, SESSION_TIMEOUT } from '../../shared
 const SESSION_CLEANUP_INTERVAL = 15000; // 15 seconds
 const DEFAULT_SESSION_TIMEOUT = 40000; // 40 seconds
 
-export type SessionExpiredCallback = (sessionId: string, workspaceId: string) => void;
+export type SessionExpiredCallback = (sessionId: string) => void;
 
 export class SessionStore {
   private sessions: Map<string, WorkspaceSession> = new Map();
@@ -33,7 +33,6 @@ export class SessionStore {
    * Create a new session
    */
   create(data: {
-    workspaceId: string;
     projectRoot: string;
     clientType: ClientType;
     clientInstanceId: string;
@@ -43,14 +42,12 @@ export class SessionStore {
     if (existing) {
       // Update existing session
       existing.lastSeenAt = Date.now();
-      existing.workspaceId = data.workspaceId;
       existing.projectRoot = data.projectRoot;
       return existing;
     }
 
     const session: WorkspaceSession = {
       sessionId: uuid(),
-      workspaceId: data.workspaceId,
       clientType: data.clientType,
       clientInstanceId: data.clientInstanceId,
       projectRoot: data.projectRoot,
@@ -79,19 +76,6 @@ export class SessionStore {
       }
     }
     return undefined;
-  }
-
-  /**
-   * Find sessions by workspace ID
-   */
-  findByWorkspace(workspaceId: string): WorkspaceSession[] {
-    const result: WorkspaceSession[] = [];
-    for (const session of this.sessions.values()) {
-      if (session.workspaceId === workspaceId) {
-        result.push(session);
-      }
-    }
-    return result;
   }
 
   /**
@@ -144,22 +128,18 @@ export class SessionStore {
    */
   private cleanupExpiredSessions(): void {
     const now = Date.now();
-    const expired: { sessionId: string; workspaceId: string }[] = [];
+    const expired: string[] = [];
 
     for (const [sessionId, session] of this.sessions) {
       if (now - session.lastSeenAt > DEFAULT_SESSION_TIMEOUT) {
-        expired.push({ sessionId, workspaceId: session.workspaceId });
+        expired.push(sessionId);
       }
     }
 
-    for (const { sessionId, workspaceId } of expired) {
-      console.log(`Cleaning up expired session: ${sessionId} (workspace: ${workspaceId})`);
+    for (const sessionId of expired) {
+      console.log(`Cleaning up expired session: ${sessionId}`);
       this.sessions.delete(sessionId);
-
-      // Notify about expired session for auto-cleanup
-      if (this.onSessionExpired) {
-        this.onSessionExpired(sessionId, workspaceId);
-      }
+      this.onSessionExpired?.(sessionId);
     }
   }
 

@@ -6,7 +6,7 @@ import { app } from 'electron';
 import fs from 'fs/promises';
 import path from 'path';
 import { v4 as uuid } from 'uuid';
-import type { ServerTemplate, InstallType } from '../../shared/types';
+import type { ServerTemplate, InstallType, ServerTransport } from '../../shared/types';
 import { getUserDataPath } from '../../shared/utils';
 
 export class ServerStore {
@@ -81,6 +81,7 @@ export class ServerStore {
    */
   async create(data: {
     installType: InstallType;
+    transport?: ServerTransport;
     packageName?: string;
     packageVersion?: string;
     localPath?: string;
@@ -99,6 +100,7 @@ export class ServerStore {
     const server: ServerTemplate = {
       id: uuid(),
       installType: data.installType,
+      transport: data.transport,
       packageName: data.packageName,
       packageVersion: data.packageVersion,
       localPath: data.localPath,

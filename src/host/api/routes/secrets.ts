@@ -10,34 +10,12 @@ export function createSecretRoutes(router: Router, ctx: RouteContext): void {
   router.get('/api/secrets/:serverId', async (req: Request, res: Response) => {
     try {
       const { serverId } = req.params;
-      const { scope = 'global', workspaceId } = req.query;
 
-      if (scope !== 'global' && scope !== 'workspace') {
-        res.status(400).json({
-          success: false,
-          error: 'scope must be "global" or "workspace"',
-        });
-        return;
-      }
-
-      if (scope === 'workspace' && !workspaceId) {
-        res.status(400).json({
-          success: false,
-          error: 'workspaceId is required for workspace scope',
-        });
-        return;
-      }
-
-      const keys = await ctx.secretStore.getSecretKeys(
-        serverId,
-        scope as 'global' | 'workspace',
-        workspaceId as string | undefined
-      );
+      const keys = await ctx.secretStore.getSecretKeys(serverId);
 
       res.json({
         success: true,
         keys,
-        scope,
         message: 'Secret values are not exposed via HTTP. Use the MCP Manager app to manage secrets.',
       });
     } catch (error) {
@@ -52,29 +30,12 @@ export function createSecretRoutes(router: Router, ctx: RouteContext): void {
   router.get('/api/secrets/:serverId/all', async (req: Request, res: Response) => {
     try {
       const { serverId } = req.params;
-      const { workspaceId } = req.query;
 
-      const globalKeys = await ctx.secretStore.getSecretKeys(serverId, 'global');
+      const allKeys = await ctx.secretStore.getSecretKeys(serverId);
 
-      let workspaceKeys: string[] = [];
-      if (workspaceId) {
-        workspaceKeys = await ctx.secretStore.getSecretKeys(
-          serverId,
-          'workspace',
-          workspaceId as string
-        );
-      }
-
-      // Deduplicate
-      const allKeys = [...new Set([...globalKeys, ...workspaceKeys])];
-
-      // Indicate source for each key
-      const keysWithSource = allKeys.map((key) => ({
-        key,
-        source: workspaceKeys.includes(key)
-          ? 'workspace'
-          : 'global',
-      }));
+      // Источник у всех один: разделение на global/workspace убрано вместе с
+      // самими workspace. Поле оставлено, чтобы не менять форму ответа.
+      const keysWithSource = allKeys.map((key) => ({ key, source: 'global' }));
 
       res.json({
         success: true,

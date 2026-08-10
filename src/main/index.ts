@@ -366,26 +366,16 @@ function setupIpcHandlers(): void {
   });
 
   // Secrets (via keytar in host)
-  ipcMain.handle('secrets:get', async (_event, serverId: string, scope: string, workspaceId?: string) => {
-    return mcpHost?.getSecretStore().getSecrets(serverId, scope as 'global' | 'workspace', workspaceId);
+  ipcMain.handle('secrets:get', async (_event, serverId: string) => {
+    return mcpHost?.getSecretStore().getSecrets(serverId);
   });
 
-  ipcMain.handle('secrets:set', async (_event, serverId: string, key: string, value: string, scope: string, workspaceId?: string) => {
-    const result = await mcpHost?.getSecretStore().setSecret(serverId, key, value, scope as 'global' | 'workspace', workspaceId);
-
-    // If setting a workspace-specific secret, disable auto-cleanup for that workspace
-    if (scope === 'workspace' && workspaceId && mcpHost) {
-      const workspace = mcpHost.getWorkspaceStore().get(workspaceId);
-      if (workspace?.autoCleanup) {
-        await mcpHost.getWorkspaceStore().update(workspaceId, { autoCleanup: false });
-      }
-    }
-
-    return result;
+  ipcMain.handle('secrets:set', async (_event, serverId: string, key: string, value: string) => {
+    return mcpHost?.getSecretStore().setSecret(serverId, key, value);
   });
 
-  ipcMain.handle('secrets:delete', async (_event, serverId: string, key: string, scope: string, workspaceId?: string) => {
-    return mcpHost?.getSecretStore().deleteSecret(serverId, key, scope as 'global' | 'workspace', workspaceId);
+  ipcMain.handle('secrets:delete', async (_event, serverId: string, key: string) => {
+    return mcpHost?.getSecretStore().deleteSecret(serverId, key);
   });
 
   // File dialogs

@@ -7,14 +7,12 @@ import { ProcessManager } from '../../managers/ProcessManager';
 import { PortManager } from '../../managers/PortManager';
 import { EventBus } from '../../managers/EventBus';
 import { ServerStore } from '../../stores/ServerStore';
-import { WorkspaceStore } from '../../stores/WorkspaceStore';
 import { SessionStore } from '../../stores/SessionStore';
 import { SecretStore } from '../../stores/SecretStore';
 import { McpToolsStore } from '../../stores/McpToolsStore';
 
 import { createAuthRoutes } from './auth';
 import { createServerRoutes } from './servers';
-import { createWorkspaceRoutes } from './workspaces';
 import { createSessionRoutes } from './sessions';
 import { createInstanceRoutes } from './instances';
 import { createSecretRoutes } from './secrets';
@@ -24,7 +22,6 @@ import type { AIAgent } from '../../ai/AIAgent';
 
 export interface RouteContext {
   serverStore: ServerStore;
-  workspaceStore: WorkspaceStore;
   sessionStore: SessionStore;
   secretStore: SecretStore;
   mcpToolsStore: McpToolsStore;
@@ -49,7 +46,6 @@ export function setupRoutes(router: Router, ctx: RouteContext): void {
   // Mount API routes
   createAuthRoutes(router, ctx);
   createServerRoutes(router, ctx);
-  createWorkspaceRoutes(router, ctx);
   createSessionRoutes(router, ctx);
   createInstanceRoutes(router, ctx);
   createSecretRoutes(router, ctx);

@@ -7,20 +7,19 @@ import { McpToolsCard } from './McpToolsCard';
 import { AddServerFlow } from './AddServerFlow';
 
 interface ServerListProps {
-  workspaceId: string;
   onOpenServerDetails?: (serverId: string) => void;
   onOpenMcpTools?: () => void;
 }
 
-export function ServerList({ workspaceId, onOpenServerDetails, onOpenMcpTools }: ServerListProps) {
-  const { servers, isLoading, fetchServers, restartAllServers, restartServer, isServerEnabledForWorkspace } = useAppStore();
+export function ServerList({ onOpenServerDetails, onOpenMcpTools }: ServerListProps) {
+  const { servers, isLoading, fetchServers, restartAllServers, restartServer} = useAppStore();
   const { fetchStatus: fetchMcpToolsStatus } = useMcpToolsStore();
   const [showAddServer, setShowAddServer] = useState(false);
   const [isRestarting, setIsRestarting] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
 
-  const isGlobalWorkspace = workspaceId === 'global';
+  const isGlobalWorkspace = true;
 
   // Debounce search query
   useEffect(() => {
@@ -51,7 +50,7 @@ export function ServerList({ workspaceId, onOpenServerDetails, onOpenMcpTools }:
   // For workspace: count running servers that are enabled for this workspace
   const runningServersCount = isGlobalWorkspace
     ? filteredServers.filter((s) => s.status === 'running').length
-    : filteredServers.filter((s) => s.status === 'running' && isServerEnabledForWorkspace(workspaceId, s.id)).length;
+    : filteredServers.filter((s) => s.status === 'running' && true).length;
 
   const handleRestartAll = async () => {
     setIsRestarting(true);
@@ -62,7 +61,7 @@ export function ServerList({ workspaceId, onOpenServerDetails, onOpenMcpTools }:
       } else {
         // Workspace: restart only servers enabled for this workspace
         const serversToRestart = servers.filter(
-          (s) => s.status === 'running' && isServerEnabledForWorkspace(workspaceId, s.id)
+          (s) => s.status === 'running' && true
         );
         await Promise.all(serversToRestart.map((s) => restartServer(s.id)));
       }
@@ -96,7 +95,6 @@ export function ServerList({ workspaceId, onOpenServerDetails, onOpenMcpTools }:
           {/* MCP Tools card - only for global workspace */}
           {isGlobalWorkspace && (
             <McpToolsCard
-              workspaceId={workspaceId}
               onOpenDetails={onOpenMcpTools}
             />
           )}
@@ -205,7 +203,6 @@ export function ServerList({ workspaceId, onOpenServerDetails, onOpenMcpTools }:
             {/* MCP Tools card - only for global workspace */}
             {isGlobalWorkspace && (
               <McpToolsCard
-                workspaceId={workspaceId}
                 onOpenDetails={onOpenMcpTools}
               />
             )}
@@ -228,7 +225,6 @@ export function ServerList({ workspaceId, onOpenServerDetails, onOpenMcpTools }:
                 <ServerCard
                   key={server.id}
                   server={server}
-                  workspaceId={workspaceId}
                   onOpenDetails={onOpenServerDetails}
                 />
               ))

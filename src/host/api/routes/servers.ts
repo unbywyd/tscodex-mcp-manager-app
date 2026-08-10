@@ -4,7 +4,7 @@
 
 import { Router, Request, Response } from '../../http/router';
 import type { RouteContext } from './index';
-import type { InstallType, ServerPermissions } from '../../../shared/types';
+import type { InstallType, ServerPermissions, ServerTransport } from '../../../shared/types';
 import { DEFAULT_HOST_PORT, DEFAULT_SERVER_PERMISSIONS } from '../../../shared/types';
 import { checkForUpdate, clearPackageCache } from '../../managers/PackageVersionChecker';
 import { readLocalPackageJson, fetchNpmPackageMetadata } from '../../managers/PackageMetadataReader';
@@ -12,10 +12,9 @@ import { getPackageInstaller } from '../../managers/PackageInstaller';
 
 export function createServerRoutes(router: Router, ctx: RouteContext): void {
   // List all servers
-  // Optional query param: workspaceId - filter instances by workspace
+
   router.get('/api/servers', async (req: Request, res: Response) => {
     try {
-      const workspaceId = req.query.workspaceId as string | undefined;
       const servers = ctx.serverStore.getAll();
 
       // Enrich with instance status, fallback to cached metadata when stopped
@@ -47,22 +46,11 @@ export function createServerRoutes(router: Router, ctx: RouteContext): void {
         };
       });
 
-      // Build mcpEndpoints for the workspace (if provided)
-      // Servers are enabled by default unless explicitly disabled
-      let mcpEndpoints: Record<string, string> | undefined;
-      if (workspaceId) {
-        mcpEndpoints = {};
-        for (const server of servers) {
-          // Check if server is explicitly disabled for this workspace
-          const wsConfig = ctx.workspaceStore.getServerConfig(workspaceId, server.id);
-          // Server is enabled by default - only skip if explicitly disabled (enabled === false)
-          // This matches frontend behavior in appStore.isServerEnabledForWorkspace
-          if (wsConfig?.enabled === false) {
-            continue;
-          }
-          // Build proxy URL
-          mcpEndpoints[server.id] = `http://127.0.0.1:${DEFAULT_HOST_PORT}/mcp/${server.id}/${workspaceId}`;
-        }
+      // Адрес каждого сервера в шлюзе. Какие из них подключать — решает клиент
+      // в своём .mcp.json, приложение в это не вмешивается.
+      const mcpEndpoints: Record<string, string> = {};
+      for (const server of servers) {
+        mcpEndpoints[server.id] = `http://127.0.0.1:${DEFAULT_HOST_PORT}/mcp/${server.id}`;
       }
 
       res.json({ success: true, servers: enriched, mcpEndpoints });
@@ -101,12 +89,13 @@ export function createServerRoutes(router: Router, ctx: RouteContext): void {
     try {
       const body = req.body as {
         installType?: InstallType;
+        transport?: ServerTransport;
         packageName?: string;
         packageVersion?: string;
         localPath?: string;
         entryPoint?: string;
       };
-      const { installType, packageName, packageVersion, localPath, entryPoint } = body;
+      const { installType, transport, packageName, packageVersion, localPath, entryPoint } = body;
 
       if (!installType) {
         res.status(400).json({
@@ -121,6 +110,14 @@ export function createServerRoutes(router: Router, ctx: RouteContext): void {
         res.status(400).json({
           success: false,
           error: `Invalid installType. Must be one of: ${validTypes.join(', ')}`,
+        });
+        return;
+      }
+
+      if (transport && transport !== 'stdio' && transport !== 'http') {
+        res.status(400).json({
+          success: false,
+          error: `Invalid transport. Must be one of: stdio, http`,
         });
         return;
       }
@@ -168,6 +165,7 @@ export function createServerRoutes(router: Router, ctx: RouteContext): void {
 
       const server = await ctx.serverStore.create({
         installType,
+        transport,
         packageName,
         packageVersion: resolvedPackageVersion,
         localPath,
@@ -244,7 +242,7 @@ export function createServerRoutes(router: Router, ctx: RouteContext): void {
         .filter((i) => i.serverId === req.params.id);
 
       for (const instance of instances) {
-        await ctx.processManager.stop(instance.serverId, instance.workspaceId);
+        await ctx.processManager.stop(instance.serverId);
       }
 
       // Delete secrets
@@ -501,7 +499,7 @@ export function createServerRoutes(router: Router, ctx: RouteContext): void {
       // Stop all instances if running
       for (const instance of instances) {
         if (instance.status === 'running') {
-          await ctx.processManager.stop(instance.serverId, instance.workspaceId);
+          await ctx.processManager.stop(instance.serverId);
         }
       }
 
@@ -677,9 +675,9 @@ export function createServerRoutes(router: Router, ctx: RouteContext): void {
   });
 
   // Get effective permissions for a server in a workspace (merged global + workspace override)
-  router.get('/api/servers/:id/permissions/:workspaceId', async (req: Request, res: Response) => {
+  router.get('/api/servers/:id/permissions', async (req: Request, res: Response) => {
     try {
-      const { id: serverId, workspaceId } = req.params;
+      const { id: serverId } = req.params;
 
       const server = await ctx.serverStore.get(serverId);
       if (!server) {
@@ -690,108 +688,17 @@ export function createServerRoutes(router: Router, ctx: RouteContext): void {
         return;
       }
 
-      // Get global permissions
+      // Права одни: переопределений на проект больше нет.
       const globalPerms = server.permissions || null;
-
-      // Get workspace override
-      const wsConfig = ctx.workspaceStore.getServerConfig(workspaceId, serverId);
-      const workspaceOverride = wsConfig?.permissionsOverride || null;
-
-      // Merge to get effective permissions
-      let effectivePermissions: ServerPermissions | null = null;
-      if (globalPerms) {
-        if (workspaceOverride) {
-          effectivePermissions = {
-            env: { ...globalPerms.env, ...workspaceOverride.env },
-            context: { ...globalPerms.context, ...workspaceOverride.context },
-            secrets: workspaceOverride.secrets || globalPerms.secrets,
-          };
-        } else {
-          effectivePermissions = globalPerms;
-        }
-      }
+      const effectivePermissions: ServerPermissions | null = globalPerms;
 
       res.json({
         success: true,
         data: {
           globalPermissions: globalPerms,
-          workspaceOverride,
           effectivePermissions,
           isLegacy: !globalPerms,
         },
-      });
-    } catch (error) {
-      res.status(500).json({
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error',
-      });
-    }
-  });
-
-  // Update workspace-level permission override
-  router.put('/api/servers/:id/permissions/:workspaceId', async (req: Request, res: Response) => {
-    try {
-      const { id: serverId, workspaceId } = req.params;
-
-      const server = await ctx.serverStore.get(serverId);
-      if (!server) {
-        res.status(404).json({
-          success: false,
-          error: 'Server not found',
-        });
-        return;
-      }
-
-      const body = req.body as { permissionsOverride: Partial<ServerPermissions> };
-      const { permissionsOverride } = body;
-
-      if (!permissionsOverride) {
-        res.status(400).json({
-          success: false,
-          error: 'permissionsOverride is required',
-        });
-        return;
-      }
-
-      // Get current workspace server config or create new one
-      const currentConfig = ctx.workspaceStore.getServerConfig(workspaceId, serverId);
-
-      await ctx.workspaceStore.setServerConfig(workspaceId, serverId, {
-        ...currentConfig,
-        enabled: currentConfig?.enabled ?? false,
-        permissionsOverride,
-      });
-
-      res.json({
-        success: true,
-        data: { permissionsOverride },
-      });
-    } catch (error) {
-      res.status(500).json({
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error',
-      });
-    }
-  });
-
-  // Remove workspace-level permission override (use global)
-  router.delete('/api/servers/:id/permissions/:workspaceId', async (req: Request, res: Response) => {
-    try {
-      const { id: serverId, workspaceId } = req.params;
-
-      const currentConfig = ctx.workspaceStore.getServerConfig(workspaceId, serverId);
-
-      if (currentConfig) {
-        // Remove only permissionsOverride, keep other config
-        await ctx.workspaceStore.setServerConfig(workspaceId, serverId, {
-          ...currentConfig,
-          permissionsOverride: undefined,
-        });
-      }
-
-      res.json({
-        success: true,
-        message: 'Workspace permission override removed',
       });
     } catch (error) {
       res.status(500).json({

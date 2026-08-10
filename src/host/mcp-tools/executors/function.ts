@@ -20,7 +20,12 @@ const MAX_MEMORY = 128 * 1024 * 1024; // 128MB (for reference, not enforced by v
  * Create a safe fetch wrapper that logs requests
  */
 function createSafeFetch(context: ExecutionContext): typeof fetch {
-  return async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+  // Типы берём из самого fetch, а не из DOM: этот код живёт в host-процессе,
+  // где lib DOM не подключена и RequestInfo не существует.
+  return async (
+    input: Parameters<typeof fetch>[0],
+    init?: Parameters<typeof fetch>[1]
+  ): Promise<Response> => {
     const url = typeof input === 'string' ? input : input.toString();
     context.utils.log(`HTTP ${init?.method || 'GET'} ${url}`);
     return fetch(input, init);

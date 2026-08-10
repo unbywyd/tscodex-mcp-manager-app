@@ -347,11 +347,9 @@ export class DynamicMcpServer {
         },
         getSecret: (keyName: string): string | undefined => {
           // Get secret from workspace or global
-          // First try workspace-specific, then fall back to global
-          const workspaceId = sessionContext.workspaceId;
-          const secret = this.secretStore.getSecret(keyName, workspaceId);
+          const secret = this.secretStore.getSecret(keyName);
           if (secret === undefined) {
-            console.warn(`[MCP Tools] Secret not found: ${keyName} (workspace: ${workspaceId})`);
+            console.warn(`[MCP Tools] Secret not found: ${keyName}`);
           }
           return secret;
         },

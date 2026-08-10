@@ -42,7 +42,7 @@ export class EventBus {
     };
     // Only log important events (not logs)
     if (fullEvent.type !== 'server-log') {
-      console.log(`[EventBus] ${fullEvent.type}: ${fullEvent.serverId} (${fullEvent.workspaceId})`);
+      console.log(`[EventBus] ${fullEvent.type}: ${fullEvent.serverId}`);
     }
     this.emitter.emit('server-event', fullEvent);
   }

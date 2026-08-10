@@ -31,12 +31,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Secrets (secure access)
   // scope: 'global' | 'workspace'
   // workspaceId is optional, required for 'workspace' scope
-  getSecrets: (serverId: string, scope: string, workspaceId?: string) =>
-    ipcRenderer.invoke('secrets:get', serverId, scope, workspaceId),
-  setSecret: (serverId: string, key: string, value: string, scope: string, workspaceId?: string) =>
-    ipcRenderer.invoke('secrets:set', serverId, key, value, scope, workspaceId),
-  deleteSecret: (serverId: string, key: string, scope: string, workspaceId?: string) =>
-    ipcRenderer.invoke('secrets:delete', serverId, key, scope, workspaceId),
+  getSecrets: (serverId: string) =>
+    ipcRenderer.invoke('secrets:get', serverId),
+  setSecret: (serverId: string, key: string, value: string) =>
+    ipcRenderer.invoke('secrets:set', serverId, key, value),
+  deleteSecret: (serverId: string, key: string) =>
+    ipcRenderer.invoke('secrets:delete', serverId, key),
 
   // File dialogs
   selectFile: (options?: { filters?: Array<{ name: string; extensions: string[] }> }) =>
@@ -101,9 +101,9 @@ declare global {
       updateServersCount: (count: number) => void;
       getHostStatus: () => Promise<{ running: boolean; port: number }>;
       getHostPort: () => Promise<number>;
-      getSecrets: (serverId: string, scope: string, workspaceId?: string) => Promise<Record<string, string>>;
-      setSecret: (serverId: string, key: string, value: string, scope: string, workspaceId?: string) => Promise<void>;
-      deleteSecret: (serverId: string, key: string, scope: string, workspaceId?: string) => Promise<void>;
+      getSecrets: (serverId: string) => Promise<Record<string, string>>;
+      setSecret: (serverId: string, key: string, value: string) => Promise<void>;
+      deleteSecret: (serverId: string, key: string) => Promise<void>;
       selectFile: (options?: { filters?: Array<{ name: string; extensions: string[] }> }) => Promise<string | null>;
       selectDirectory: () => Promise<string | null>;
       // AI Assistant

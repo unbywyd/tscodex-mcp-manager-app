@@ -7,9 +7,9 @@ import { EventBus } from './EventBus';
 import { PortManager } from './PortManager';
 import { ServerStore } from '../stores/ServerStore';
 import { SecretStore } from '../stores/SecretStore';
-import { WorkspaceStore } from '../stores/WorkspaceStore';
 import type { AIAgent } from '../ai/AIAgent';
 import { getSpawnCommand, delay } from '../../shared/utils';
+import { StdioClientManager } from './StdioClientManager';
 import {
   ServerInstance,
   ServerStatus,
@@ -33,10 +33,41 @@ interface ProcessInfo {
 const RESTART_WINDOW_MS = 5 * 60 * 1000; // 5 minutes
 const MAX_RESTART_ATTEMPTS = 3;
 
+/**
+ * Подменяет системный `node` на бинарник Electron.
+ *
+ * Electron умеет исполнять обычный JS, если выставить ELECTRON_RUN_AS_NODE —
+ * внутри него полноценный Node. Иначе приложение зависело бы от того, стоит ли
+ * Node у пользователя, хотя носит его с собой.
+ *
+ * Раннеры пакетов (npx, pnpm dlx, bunx) подменить нельзя: они не просто
+ * исполняют файл, а ставят пакеты. Для них Node в системе всё ещё нужен —
+ * поэтому основным способом установки остаётся тип 'npm', который качает
+ * пакет в папку приложения и запускается уже через entryPoint.
+ */
+function resolveNodeCommand(spawnCmd: { command: string; args: string[] }): {
+  command: string;
+  args: string[];
+  extraEnv: Record<string, string>;
+} {
+  if (spawnCmd.command !== 'node') {
+    return { ...spawnCmd, extraEnv: {} };
+  }
+  return {
+    command: process.execPath,
+    args: spawnCmd.args,
+    extraEnv: { ELECTRON_RUN_AS_NODE: '1' },
+  };
+}
+
 export class ProcessManager {
   private processes: Map<string, ProcessInfo> = new Map();
-  private workspaceStore: WorkspaceStore | null = null;
   private aiAgent: AIAgent | null = null;
+
+  /** Соединения со stdio-серверами: у них нет порта, процессом рулит SDK. */
+  readonly stdio = new StdioClientManager();
+  /** Их состояния — отдельно: в this.processes их нет, там только spawn-процессы. */
+  private stdioInstances = new Map<string, ServerInstance>();
 
   constructor(
     private portManager: PortManager,
@@ -53,19 +84,11 @@ export class ProcessManager {
   }
 
   /**
-   * Set workspace store reference (optional, for permission support)
-   */
-  setWorkspaceStore(store: WorkspaceStore): void {
-    this.workspaceStore = store;
-  }
-
-  /**
-   * Get effective permissions for a server in a workspace
-   * Merges global server permissions with workspace-level overrides
+   * Права сервера. Переопределений на проект больше нет — их настраивали бы
+   * заново в каждой папке, чего никто не делал.
    */
   private async getEffectivePermissions(
-    serverId: string,
-    workspaceId: string
+    serverId: string
   ): Promise<ServerPermissions | undefined> {
     const server = await this.serverStore.get(serverId);
     if (!server) return undefined;
@@ -73,17 +96,6 @@ export class ProcessManager {
     // Get global permissions from server template
     const globalPerms = server.permissions;
     if (!globalPerms) return undefined; // Use legacy behavior
-
-    // Get workspace-level override if available
-    if (this.workspaceStore && workspaceId !== 'global') {
-      const wsConfig = this.workspaceStore.getServerConfig(workspaceId, serverId);
-      const wsOverride = wsConfig?.permissionsOverride;
-
-      if (wsOverride) {
-        // Merge workspace override on top of global
-        return this.mergePermissions(globalPerms, wsOverride);
-      }
-    }
 
     return globalPerms;
   }
@@ -105,8 +117,11 @@ export class ProcessManager {
   /**
    * Generate unique key for server instance
    */
-  private getKey(serverId: string, workspaceId: string): string {
-    return `${serverId}:${workspaceId}`;
+  // Экземпляр у сервера один: разбиение по workspace убрано вместе с самими
+  // workspace — один и тот же сервер не нужно держать запущенным по разу на
+  // каждый открытый проект.
+  private getKey(serverId: string): string {
+    return serverId;
   }
 
   /**
@@ -114,11 +129,10 @@ export class ProcessManager {
    */
   async start(
     serverId: string,
-    workspaceId: string,
     projectRoot?: string,
     configOverride?: Record<string, unknown>
   ): Promise<ServerInstance> {
-    const key = this.getKey(serverId, workspaceId);
+    const key = this.getKey(serverId);
 
     // Check if already running
     const existing = this.processes.get(key);
@@ -132,13 +146,16 @@ export class ProcessManager {
       throw new Error(`Server not found: ${serverId}`);
     }
 
-    // Allocate port
-    const port = await this.portManager.allocate(key);
+    // stdio — транспорт по умолчанию: порт ему не нужен, а health-эндпоинта у
+    // стандартного сервера нет. Выделять порт до проверки транспорта нельзя —
+    // он остался бы занятым.
+    const isStdio = (server.transport ?? 'stdio') === 'stdio';
+
+    const port = isStdio ? undefined : await this.portManager.allocate(key);
 
     // Create instance - preserve restart attempts from previous instance if exists
     const instance: ServerInstance = {
       serverId,
-      workspaceId,
       status: 'starting',
       port,
       restartAttempts: existing?.instance.restartAttempts ?? 0,
@@ -149,29 +166,28 @@ export class ProcessManager {
     this.eventBus.emitServerEvent({
       type: 'server-starting',
       serverId,
-      workspaceId,
     });
 
     try {
       // Get spawn command
-      const { command, args } = getSpawnCommand(
+      const raw = getSpawnCommand(
         server.installType,
         server.packageName,
         server.packageVersion,
         server.localPath,
         server.entryPoint
       );
+      const { command, args, extraEnv } = resolveNodeCommand(raw);
 
       // Get user profile for MCP_AUTH_TOKEN
       const userProfile = await this.secretStore.getProfile();
 
       // Get effective permissions (global + workspace override)
-      const permissions = await this.getEffectivePermissions(serverId, workspaceId);
+      const permissions = await this.getEffectivePermissions(serverId);
 
       // Build environment variables with permission-based filtering
       const env = await this.buildEnvironment(
         serverId,
-        workspaceId,
         port,
         projectRoot,
         server.defaultConfig,
@@ -180,12 +196,43 @@ export class ProcessManager {
         permissions
       );
 
+      // stdio: процесс запускает и держит сам SDK. Нам остаётся сохранить
+      // соединение — через него шлюз потом и ходит.
+      if (isStdio) {
+        const connection = await this.stdio.connect(
+          serverId,
+          command,
+          args,
+          { ...env, ...extraEnv } as Record<string, string>,
+          projectRoot
+        );
+
+        instance.pid = connection.transport.pid ?? undefined;
+        instance.status = 'running';
+        instance.restartAttempts = 0;
+        instance.firstStartAt = Date.now();
+
+        this.stdioInstances.set(key, instance);
+
+        this.eventBus.emitServerEvent({
+          type: 'server-started',
+          serverId,
+          data: {},
+        });
+
+        return instance;
+      }
+
       // Spawn process
       const proc = spawn(command, args, {
-        env,
+        env: { ...env, ...extraEnv },
         cwd: projectRoot || process.cwd(),
         stdio: ['pipe', 'pipe', 'pipe'],
-        shell: process.platform === 'win32',
+        // shell нужен только раннерам: на Windows npx и pnpm — это .cmd, без
+        // оболочки они не запускаются. Для прямого пути к бинарнику оболочка,
+        // наоборот, вредна — путь с пробелами («Program Files») разъедется на
+        // аргументы.
+        shell: process.platform === 'win32' && command !== process.execPath,
       });
 
       instance.pid = proc.pid;
@@ -196,7 +243,11 @@ export class ProcessManager {
       // Setup process handlers
       this.setupProcessHandlers(key, proc, instance);
 
-      // Wait for health check
+      // Сюда попадаем только для http-транспорта, где порт выделен выше.
+      // Проверка явная, а не «!»: молчаливое падение в рантайме хуже.
+      if (port === undefined) {
+        throw new Error(`No port allocated for HTTP server ${serverId}`);
+      }
       await this.waitForHealth(port, instance);
 
       // Update status
@@ -209,7 +260,6 @@ export class ProcessManager {
       this.eventBus.emitServerEvent({
         type: 'server-started',
         serverId,
-        workspaceId,
         data: { port },
       });
 
@@ -247,7 +297,6 @@ export class ProcessManager {
       this.eventBus.emitServerEvent({
         type: 'server-error',
         serverId,
-        workspaceId,
         data: { error: instance.lastError },
       });
 
@@ -258,8 +307,22 @@ export class ProcessManager {
   /**
    * Stop a server instance
    */
-  async stop(serverId: string, workspaceId: string): Promise<void> {
-    const key = this.getKey(serverId, workspaceId);
+  async stop(serverId: string): Promise<void> {
+    const key = this.getKey(serverId);
+
+    // stdio-серверов нет в this.processes — их процессом владеет SDK. Без этой
+    // ветки они бы никогда не останавливались и висели до выхода из приложения.
+    if (this.stdio.isConnected(serverId)) {
+      await this.stdio.disconnect(serverId);
+      this.stdioInstances.delete(key);
+      this.eventBus.emitServerEvent({
+        type: 'server-stopped',
+        serverId,
+        data: {},
+      });
+      return;
+    }
+
     const info = this.processes.get(key);
 
     if (!info) {
@@ -287,7 +350,6 @@ export class ProcessManager {
       this.eventBus.emitServerEvent({
         type: 'server-stopped',
         serverId: instance.serverId,
-        workspaceId: instance.workspaceId,
       });
     }
   }
@@ -367,32 +429,32 @@ export class ProcessManager {
    */
   async restart(
     serverId: string,
-    workspaceId: string,
     projectRoot?: string,
     configOverride?: Record<string, unknown>
   ): Promise<ServerInstance> {
-    const key = this.getKey(serverId, workspaceId);
+    const key = this.getKey(serverId);
     const oldPort = this.portManager.getPort(key);
 
-    await this.stop(serverId, workspaceId);
+    await this.stop(serverId);
 
     // Wait for port to be released before restarting
     if (oldPort) {
       await this.waitForPortRelease(oldPort);
     }
 
-    return this.start(serverId, workspaceId, projectRoot, configOverride);
+    return this.start(serverId, projectRoot, configOverride);
   }
 
   /**
    * Stop all server instances
    */
   async stopAll(): Promise<void> {
-    const keys = Array.from(this.processes.keys());
+    const keys = [
+      ...new Set([...this.processes.keys(), ...this.stdioInstances.keys()]),
+    ];
     await Promise.all(
       keys.map((key) => {
-        const [serverId, workspaceId] = key.split(':');
-        return this.stop(serverId, workspaceId);
+        return this.stop(key);
       })
     );
   }
@@ -400,23 +462,26 @@ export class ProcessManager {
   /**
    * Get server instance status
    */
-  getInstance(serverId: string, workspaceId: string): ServerInstance | undefined {
-    const key = this.getKey(serverId, workspaceId);
-    return this.processes.get(key)?.instance;
+  getInstance(serverId: string): ServerInstance | undefined {
+    const key = this.getKey(serverId);
+    return this.processes.get(key)?.instance ?? this.stdioInstances.get(key);
   }
 
   /**
    * Get all running instances
    */
   getAllInstances(): ServerInstance[] {
-    return Array.from(this.processes.values()).map((p) => p.instance);
+    return [
+      ...Array.from(this.processes.values()).map((p) => p.instance),
+      ...this.stdioInstances.values(),
+    ];
   }
 
   /**
    * Check if a server is running
    */
-  isRunning(serverId: string, workspaceId: string): boolean {
-    const instance = this.getInstance(serverId, workspaceId);
+  isRunning(serverId: string): boolean {
+    const instance = this.getInstance(serverId);
     return instance?.status === 'running';
   }
 
@@ -425,8 +490,8 @@ export class ProcessManager {
    */
   private async buildEnvironment(
     serverId: string,
-    workspaceId: string,
-    port: number,
+    /** Не задан для stdio: там порта нет, и MCP_PORT сервер бы только запутал. */
+    port: number | undefined,
     projectRoot?: string,
     defaultConfig?: Record<string, unknown>,
     configOverride?: Record<string, unknown>,
@@ -449,25 +514,20 @@ export class ProcessManager {
     const contextEnv = this.buildContextEnv(
       effectivePermissions.context,
       projectRoot,
-      workspaceId,
       userProfile
     );
 
     // 3. Build secrets based on permissions
-    const secretsEnv = await this.buildSecretsEnv(
-      effectivePermissions.secrets,
-      serverId,
-      workspaceId
-    );
+    const secretsEnv = await this.buildSecretsEnv(effectivePermissions.secrets, serverId);
 
     // Build final environment
     const env: NodeJS.ProcessEnv = {
       ...filteredEnv,
       ...contextEnv,
       ...secretsEnv,
-      MCP_PORT: String(port),
-      MCP_HOST: '127.0.0.1',
-      MCP_PATH: DEFAULT_MCP_PATH,
+      ...(port !== undefined
+        ? { MCP_PORT: String(port), MCP_HOST: '127.0.0.1', MCP_PATH: DEFAULT_MCP_PATH }
+        : {}),
       MCP_SERVER_ID: serverId,
       MCP_CONFIG: JSON.stringify(config),
       NODE_ENV: 'production',
@@ -488,39 +548,7 @@ export class ProcessManager {
       env.MCP_AUTH_TOKEN = JSON.stringify(authPayload);
     }
 
-    // 4. Add AI Proxy env vars if AI access is allowed
-    const aiEnv = await this.buildAIEnv(serverId, workspaceId);
-    if (aiEnv) {
-      Object.assign(env, aiEnv);
-    }
-
     return env;
-  }
-
-  /**
-   * Build AI Proxy environment variables if AI access is allowed
-   */
-  private async buildAIEnv(
-    serverId: string,
-    workspaceId: string
-  ): Promise<Record<string, string> | null> {
-    if (!this.aiAgent || !this.aiAgent.isConfigured()) {
-      return null;
-    }
-
-    const permissions = await this.aiAgent.getServerAIPermissions(serverId, workspaceId);
-    if (!permissions || !permissions.allowAccess) {
-      return null;
-    }
-
-    // Generate proxy token for this server
-    const proxyToken = this.aiAgent.generateProxyToken(serverId, workspaceId);
-    const proxyUrl = `http://127.0.0.1:${this.getHostPort()}/api/ai/proxy/v1`;
-
-    return {
-      MCP_AI_PROXY_URL: proxyUrl,
-      MCP_AI_PROXY_TOKEN: proxyToken,
-    };
   }
 
   /**
@@ -603,7 +631,6 @@ export class ProcessManager {
   private buildContextEnv(
     contextPerms: ContextPermissions,
     projectRoot?: string,
-    workspaceId?: string,
     userProfile?: { email: string; fullName: string } | null
   ): NodeJS.ProcessEnv {
     const result: NodeJS.ProcessEnv = {};
@@ -612,9 +639,6 @@ export class ProcessManager {
       result.MCP_PROJECT_ROOT = projectRoot;
     }
 
-    if (contextPerms.allowWorkspaceId && workspaceId) {
-      result.MCP_WORKSPACE_ID = workspaceId;
-    }
 
     // Note: MCP_AUTH_TOKEN is handled separately in buildEnvironment
     // based on allowUserProfile
@@ -627,23 +651,20 @@ export class ProcessManager {
    */
   private async buildSecretsEnv(
     secretsPerms: SecretsPermissions,
-    serverId: string,
-    workspaceId: string
+    serverId: string
   ): Promise<Record<string, string>> {
     // No secrets mode
     if (secretsPerms.mode === 'none') {
       return {};
     }
 
-    // Get all available secrets with priority: app global < server global < server workspace
-    const appGlobalSecrets = await this.secretStore.getSecrets('__app__', 'global');
-    const serverGlobalSecrets = await this.secretStore.getSecrets(serverId, 'global');
-    const serverWorkspaceSecrets = await this.secretStore.getSecrets(serverId, 'workspace', workspaceId);
+    // Приоритет: общие секреты приложения перекрываются секретами сервера.
+    const appGlobalSecrets = await this.secretStore.getSecrets('__app__');
+    const serverGlobalSecrets = await this.secretStore.getSecrets(serverId);
 
     const allSecrets = {
       ...appGlobalSecrets,
       ...serverGlobalSecrets,
-      ...serverWorkspaceSecrets,
     };
 
     // All secrets mode
@@ -677,8 +698,7 @@ export class ProcessManager {
         this.eventBus.emitServerEvent({
           type: 'server-log',
           serverId: instance.serverId,
-          workspaceId: instance.workspaceId,
-          data: { message, level: 'info' },
+            data: { message, level: 'info' },
         });
       }
     });
@@ -690,8 +710,7 @@ export class ProcessManager {
         this.eventBus.emitServerEvent({
           type: 'server-log',
           serverId: instance.serverId,
-          workspaceId: instance.workspaceId,
-          data: { message, level: 'error' },
+            data: { message, level: 'error' },
         });
       }
     });
@@ -720,8 +739,7 @@ export class ProcessManager {
         this.eventBus.emitServerEvent({
           type: 'server-error',
           serverId: instance.serverId,
-          workspaceId: instance.workspaceId,
-          data: { error: error.message },
+            data: { error: error.message },
         });
       }
     });
@@ -755,7 +773,6 @@ export class ProcessManager {
       this.eventBus.emitServerEvent({
         type: 'server-error',
         serverId: instance.serverId,
-        workspaceId: instance.workspaceId,
         data: { error: 'Exceeded restart attempts' },
       });
       return;
@@ -778,7 +795,7 @@ export class ProcessManager {
         return;
       }
 
-      await this.start(instance.serverId, instance.workspaceId);
+      await this.start(instance.serverId);
     } catch (error) {
       console.error(`Failed to restart process ${key}:`, error);
       // Don't recursively call handleCrash - the exit handler will do it
@@ -882,7 +899,6 @@ export class ProcessManager {
       this.eventBus.emitServerEvent({
         type: 'server-started',
         serverId: instance.serverId,
-        workspaceId: instance.workspaceId,
         data: { port },
       });
     } catch {

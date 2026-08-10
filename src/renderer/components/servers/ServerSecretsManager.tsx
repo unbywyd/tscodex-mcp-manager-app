@@ -21,7 +21,6 @@ interface SecretEntry {
 interface ServerSecretsManagerProps {
   serverId: string;
   serverName: string;
-  workspaceId: string;
 }
 
 // Scope tag colors
@@ -34,7 +33,6 @@ const scopeColors: Record<SecretScope, { bg: string; text: string; label: string
 export function ServerSecretsManager({
   serverId,
   serverName,
-  workspaceId,
 }: ServerSecretsManagerProps) {
   const { servers, restartServer } = useAppStore();
   const [secrets, setSecrets] = useState<SecretEntry[]>([]);
@@ -69,7 +67,7 @@ export function ServerSecretsManager({
   // Load secrets on mount
   useEffect(() => {
     loadSecrets();
-  }, [serverId, workspaceId]);
+  }, [serverId]);
 
   const loadSecrets = async () => {
     setIsLoading(true);
@@ -77,11 +75,7 @@ export function ServerSecretsManager({
 
     try {
       // Load server-level secrets via IPC
-      const serverSecrets = await window.electronAPI?.getSecrets(
-        serverId,
-        'workspace', // server secrets stored at workspace level
-        workspaceId
-      );
+      const serverSecrets = await window.electronAPI?.getSecrets(serverId);
 
       if (serverSecrets) {
         setSecrets(
@@ -196,24 +190,13 @@ export function ServerSecretsManager({
       for (const secret of secrets) {
         // Delete marked secrets
         if (secret.isDeleted && secret.key) {
-          await window.electronAPI?.deleteSecret(
-            serverId,
-            secret.key,
-            'workspace',
-            workspaceId
-          );
+          await window.electronAPI?.deleteSecret(serverId, secret.key);
           continue;
         }
 
         // Save new or modified secrets
         if ((secret.isNew || secret.isDirty) && secret.key && secret.value) {
-          await window.electronAPI?.setSecret(
-            serverId,
-            secret.key,
-            secret.value,
-            'workspace',
-            workspaceId
-          );
+          await window.electronAPI?.setSecret(serverId, secret.key, secret.value);
         }
       }
 

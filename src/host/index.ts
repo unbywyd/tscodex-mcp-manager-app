@@ -9,11 +9,9 @@ import { ProcessManager } from './managers/ProcessManager';
 import { PortManager } from './managers/PortManager';
 import { EventBus } from './managers/EventBus';
 import { ServerStore } from './stores/ServerStore';
-import { WorkspaceStore } from './stores/WorkspaceStore';
 import { SessionStore } from './stores/SessionStore';
 import { SecretStore } from './stores/SecretStore';
 import { McpToolsStore } from './stores/McpToolsStore';
-import { AIUsageStore } from './stores/AIUsageStore';
 import { AIAgent } from './ai/AIAgent';
 import { setupRoutes } from './api/routes';
 import { setupGateway } from './gateway';
@@ -33,11 +31,9 @@ export class McpHost {
 
   // Stores
   private serverStore: ServerStore;
-  private workspaceStore: WorkspaceStore;
   private sessionStore: SessionStore;
   private secretStore: SecretStore;
   private mcpToolsStore: McpToolsStore;
-  private aiUsageStore: AIUsageStore;
 
   // AI Agent
   private aiAgent: AIAgent;
@@ -47,11 +43,9 @@ export class McpHost {
 
     // Initialize stores
     this.serverStore = new ServerStore();
-    this.workspaceStore = new WorkspaceStore();
     this.sessionStore = new SessionStore();
     this.secretStore = new SecretStore();
     this.mcpToolsStore = new McpToolsStore();
-    this.aiUsageStore = new AIUsageStore();
 
     // Initialize managers
     this.eventBus = new EventBus();
@@ -63,10 +57,9 @@ export class McpHost {
       this.secretStore
     );
     // Set workspace store for permission support
-    this.processManager.setWorkspaceStore(this.workspaceStore);
 
     // Initialize AI Agent
-    this.aiAgent = new AIAgent(this.secretStore, this.serverStore, this.workspaceStore);
+    this.aiAgent = new AIAgent(this.secretStore);
 
     // Setup middleware
     this.setupMiddleware();
@@ -109,59 +102,20 @@ export class McpHost {
     // Load stores
     console.log('[McpHost] Loading stores...');
     await this.serverStore.load();
-    await this.workspaceStore.load();
     await this.mcpToolsStore.load();
     console.log('[McpHost] Stores loaded');
 
     // Initialize AI Agent from stored config
     console.log('[McpHost] Initializing AI Agent...');
-    this.aiAgent.setUsageStore(this.aiUsageStore);
     await this.aiAgent.initialize();
     console.log('[McpHost] AI Agent initialized:', this.aiAgent.isConfigured() ? 'configured' : 'not configured');
-
-    // Cleanup old usage logs (older than 30 days)
-    const cleanedUp = await this.aiUsageStore.cleanup();
-    if (cleanedUp > 0) {
-      console.log(`[McpHost] Cleaned up ${cleanedUp} old AI usage log entries`);
-    }
 
     // Set AI Agent on process manager for proxy token generation
     this.processManager.setAIAgent(this.aiAgent);
 
-    // Setup session expiry callback for auto-cleanup
-    this.sessionStore.setOnSessionExpired(async (sessionId, workspaceId) => {
-      console.log(`[McpHost] Session ${sessionId} expired, checking workspace ${workspaceId} for auto-cleanup`);
-
-      // Check if workspace should be auto-cleaned
-      if (workspaceId && workspaceId !== 'global') {
-        const workspace = this.workspaceStore.get(workspaceId);
-        const hasOtherSessions = this.sessionStore.findByWorkspace(workspaceId).length > 0;
-
-        if (workspace?.autoCleanup && !hasOtherSessions) {
-          console.log(`[McpHost] Auto-cleaning workspace ${workspaceId} (${workspace.label}) after session timeout`);
-
-          // Stop any running instances for this workspace
-          const instances = this.processManager.getAllInstances()
-            .filter((i) => i.workspaceId === workspaceId);
-          for (const instance of instances) {
-            await this.processManager.stop(instance.serverId, workspaceId);
-          }
-
-          // Delete workspace
-          await this.workspaceStore.delete(workspaceId);
-
-          this.eventBus.emitAppEvent({
-            type: 'workspace-deleted',
-            data: { id: workspaceId, reason: 'auto-cleanup' },
-          });
-        }
-      }
-    });
-
     // Setup API routes
     setupRoutes(this.router, {
       serverStore: this.serverStore,
-      workspaceStore: this.workspaceStore,
       sessionStore: this.sessionStore,
       secretStore: this.secretStore,
       mcpToolsStore: this.mcpToolsStore,
@@ -174,7 +128,6 @@ export class McpHost {
     // Setup MCP Gateway
     setupGateway(this.router, {
       serverStore: this.serverStore,
-      workspaceStore: this.workspaceStore,
       sessionStore: this.sessionStore,
       processManager: this.processManager,
     });
@@ -234,12 +187,6 @@ export class McpHost {
       this.wss = null;
     }
 
-    // Close AI usage store (SQLite)
-    try {
-      this.aiUsageStore.close();
-    } catch {
-      // Ignore errors during shutdown
-    }
 
     // Close HTTP server
     if (this.server) {
@@ -271,13 +218,6 @@ export class McpHost {
    */
   getSecretStore(): SecretStore {
     return this.secretStore;
-  }
-
-  /**
-   * Get workspace store for IPC access
-   */
-  getWorkspaceStore(): WorkspaceStore {
-    return this.workspaceStore;
   }
 
   /**

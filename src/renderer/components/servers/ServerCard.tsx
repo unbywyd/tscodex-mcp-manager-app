@@ -41,31 +41,25 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '../ui/alert-dialog';
-import { WorkspaceServerInfoModal } from './WorkspaceServerInfoModal';
 import { UpdateCheckModal } from './UpdateCheckModal';
 import { getMcpUrl } from '../../lib/api';
 
 interface ServerCardProps {
   server: ServerInfo;
-  workspaceId: string;
   onOpenDetails?: (serverId: string) => void;
 }
 
-export function ServerCard({ server, workspaceId, onOpenDetails }: ServerCardProps) {
+export function ServerCard({ server, onOpenDetails }: ServerCardProps) {
   const {
     startServer,
     stopServer,
     restartServer,
     deleteServer,
     updateServer,
-    isServerEnabledForWorkspace,
-    setServerEnabledForWorkspace,
-    setSelectedWorkspace,
   } = useAppStore();
   const [isLoading, setIsLoading] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
-  const [showWorkspaceInfoModal, setShowWorkspaceInfoModal] = useState(false);
   const [showUpdateModal, setShowUpdateModal] = useState(false);
   const [showStartServerDialog, setShowStartServerDialog] = useState(false);
   const [isStartingFromDialog, setIsStartingFromDialog] = useState(false);
@@ -73,8 +67,10 @@ export function ServerCard({ server, workspaceId, onOpenDetails }: ServerCardPro
   // Check if server can be updated (has fixed version, not local, has update available)
   const canUpdate = server.hasUpdate && server.installType !== 'local' && server.packageVersion && server.packageVersion !== 'latest';
 
-  const isGlobalWorkspace = workspaceId === 'global';
-  const isEnabledForWorkspace = isServerEnabledForWorkspace(workspaceId, server.id);
+  // Разбиение по проектам убрано: сервер один на приложение и всегда включён.
+  // Константы, а не вычисление — ветки «чужой проект» ниже просто не рендерятся.
+  const isGlobalWorkspace = true;
+  const isEnabledForWorkspace = true;
 
   const statusColors = {
     running: 'bg-status-running',
@@ -127,11 +123,8 @@ export function ServerCard({ server, workspaceId, onOpenDetails }: ServerCardPro
     e.stopPropagation();
     setIsLoading(true);
     try {
-      const newEnabled = !isEnabledForWorkspace;
-      await setServerEnabledForWorkspace(workspaceId, server.id, newEnabled);
-
-      // If enabling and server is stopped globally, start it
-      if (newEnabled && server.status === 'stopped') {
+      // Включать сервер отдельно под проект больше не нужно — остаётся запуск.
+      if (server.status === 'stopped') {
         await startServer(server.id);
       }
     } catch (error) {
@@ -171,28 +164,12 @@ export function ServerCard({ server, workspaceId, onOpenDetails }: ServerCardPro
     onOpenDetails?.(server.id);
   };
 
-  const handleCardClick = () => {
-    if (!isGlobalWorkspace) {
-      // From workspace view, show info modal first only if server is enabled and running
-      if (server.status === 'running' && isEnabledForWorkspace) {
-        setShowWorkspaceInfoModal(true);
-      } else if (server.status !== 'running' || !isEnabledForWorkspace) {
-        // Show dialog to start server or enable it
-        setShowStartServerDialog(true);
-      }
-    } else {
-      onOpenDetails?.(server.id);
-    }
-  };
+  const handleCardClick = () => onOpenDetails?.(server.id);
 
   const handleStartFromDialog = async () => {
     setIsStartingFromDialog(true);
     try {
-      // First enable server for workspace if disabled
-      if (!isEnabledForWorkspace) {
-        await setServerEnabledForWorkspace(workspaceId, server.id, true);
-      }
-      // Then start server if not running
+      // Start server if not running
       if (server.status !== 'running') {
         await startServer(server.id);
       }
@@ -202,12 +179,6 @@ export function ServerCard({ server, workspaceId, onOpenDetails }: ServerCardPro
     } finally {
       setIsStartingFromDialog(false);
     }
-  };
-
-  const handleGoToServerFromModal = () => {
-    setShowWorkspaceInfoModal(false);
-    setSelectedWorkspace('global');
-    onOpenDetails?.(server.id);
   };
 
   // For workspace view, show dimmed if disabled
@@ -345,9 +316,7 @@ export function ServerCard({ server, workspaceId, onOpenDetails }: ServerCardPro
               <div className="flex items-center gap-2 mt-2">
                 <Link2 className="w-3.5 h-3.5 text-gray-500 flex-shrink-0" />
                 <code className="text-xs text-emerald-400 bg-emerald-900/20 px-1.5 py-0.5 rounded truncate">
-                  {isGlobalWorkspace
-                    ? `http://127.0.0.1:${server.port}/mcp`
-                    : getMcpUrl(server.id, workspaceId)}
+                  {`http://127.0.0.1:${server.port}/mcp`}
                 </code>
               </div>
             )}
@@ -588,15 +557,6 @@ export function ServerCard({ server, workspaceId, onOpenDetails }: ServerCardPro
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* Workspace server info modal */}
-      {showWorkspaceInfoModal && (
-        <WorkspaceServerInfoModal
-          server={server}
-          workspaceId={workspaceId}
-          onClose={() => setShowWorkspaceInfoModal(false)}
-          onGoToServer={handleGoToServerFromModal}
-        />
-      )}
 
       {/* Update check modal */}
       {showUpdateModal && (

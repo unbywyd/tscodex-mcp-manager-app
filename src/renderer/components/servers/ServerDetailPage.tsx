@@ -25,7 +25,6 @@ import {
 } from 'lucide-react';
 import { useAppStore } from '../../stores/appStore';
 import { ServerSecretsManager } from './ServerSecretsManager';
-import { ServerConfigEditor } from './ServerConfigEditor';
 import { ServerPermissionsEditor } from './ServerPermissionsEditor';
 import { AuthorizationCard } from './AuthorizationCard';
 import { ReadmePage } from './ReadmePage';
@@ -36,12 +35,11 @@ import { CodeBlock } from '../ui/code-block';
 import type { ServerInfo } from '../../../shared/types';
 import { getApiBase } from '../../lib/api';
 
-type ServerTab = 'overview' | 'config' | 'secrets' | 'permissions';
+type ServerTab = 'overview' | 'secrets' | 'permissions';
 type OverviewSubTab = 'info' | 'connection' | 'tools' | 'resources' | 'prompts';
 
 interface ServerDetailPageProps {
   serverId: string;
-  workspaceId: string;
   onBack: () => void;
 }
 
@@ -86,7 +84,7 @@ interface ServerMetadata {
   projectRoot?: string;
 }
 
-export function ServerDetailPage({ serverId, workspaceId, onBack }: ServerDetailPageProps) {
+export function ServerDetailPage({ serverId, onBack }: ServerDetailPageProps) {
   const { servers, startServer, stopServer, restartServer, refreshServerMetadata } = useAppStore();
   const [selectedTab, setSelectedTab] = useState<ServerTab>('overview');
   const [overviewSubTab, setOverviewSubTab] = useState<OverviewSubTab>('info');
@@ -106,12 +104,12 @@ export function ServerDetailPage({ serverId, workspaceId, onBack }: ServerDetail
     if (server?.status === 'running') {
       fetchMetadata();
     }
-  }, [server?.status, serverId, workspaceId]);
+  }, [server?.status, serverId]);
 
   const fetchMetadata = async () => {
     setIsLoadingMeta(true);
     try {
-      const response = await fetch(`${getApiBase()}/instances/${serverId}/${workspaceId}/metadata`, {
+      const response = await fetch(`${getApiBase()}/instances/${serverId}/metadata`, {
         signal: AbortSignal.timeout(5000),
       });
       if (response.ok) {
@@ -201,7 +199,7 @@ export function ServerDetailPage({ serverId, workspaceId, onBack }: ServerDetail
     setHealthError(null);
 
     try {
-      const response = await fetch(`${getApiBase()}/instances/${serverId}/${workspaceId}/health`, {
+      const response = await fetch(`${getApiBase()}/instances/${serverId}/health`, {
         signal: AbortSignal.timeout(5000),
       });
 
@@ -242,7 +240,6 @@ export function ServerDetailPage({ serverId, workspaceId, onBack }: ServerDetail
   // Main tabs
   const mainTabs: { id: ServerTab; label: string; icon: React.ReactNode }[] = [
     { id: 'overview', label: 'Overview', icon: <Info className="w-4 h-4" /> },
-    { id: 'config', label: 'Config', icon: <Settings className="w-4 h-4" /> },
     { id: 'secrets', label: 'Secrets', icon: <Key className="w-4 h-4" /> },
     { id: 'permissions', label: 'Permissions', icon: <Shield className="w-4 h-4" /> },
   ];
@@ -350,7 +347,7 @@ export function ServerDetailPage({ serverId, workspaceId, onBack }: ServerDetail
       </div>
 
       {/* Content */}
-      <div className={`flex-1 flex flex-col overflow-hidden ${selectedTab === 'config' ? '' : ''}`}>
+      <div className="flex-1 flex flex-col overflow-hidden">
         {/* Overview Tab with Subtabs */}
         {selectedTab === 'overview' && (
           <div className="flex-1 flex flex-col overflow-hidden">
@@ -659,7 +656,6 @@ export function ServerDetailPage({ serverId, workspaceId, onBack }: ServerDetail
                   {/* Auth Status */}
                   <AuthorizationCard
                     serverId={serverId}
-                    workspaceId={workspaceId}
                     serverStatus={server.status}
                     authInfo={metadata?.auth}
                     onRestartServer={handleRestart}
@@ -844,25 +840,12 @@ export function ServerDetailPage({ serverId, workspaceId, onBack }: ServerDetail
           </div>
         )}
 
-        {/* Config Tab */}
-        {selectedTab === 'config' && (
-          <div className="flex-1 flex flex-col overflow-hidden px-4 sm:px-6 py-6">
-            <ServerConfigEditor
-              serverId={serverId}
-              workspaceId={workspaceId}
-              configSchema={server.configSchema || metadata?.config?.schema}
-              defaultConfig={server.defaultConfig}
-            />
-          </div>
-        )}
-
         {/* Secrets Tab */}
         {selectedTab === 'secrets' && (
           <div className="flex-1 flex flex-col overflow-hidden px-4 sm:px-6 py-6">
             <ServerSecretsManager
               serverId={serverId}
               serverName={server.displayName}
-              workspaceId={workspaceId}
             />
           </div>
         )}
@@ -873,7 +856,6 @@ export function ServerDetailPage({ serverId, workspaceId, onBack }: ServerDetail
             <div className="max-w-3xl mx-auto w-full h-full">
               <ServerPermissionsEditor
                 serverId={serverId}
-                workspaceId={workspaceId}
                 serverName={server.displayName}
               />
             </div>

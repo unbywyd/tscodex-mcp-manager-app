@@ -15,7 +15,6 @@ import { Alert } from '../ui/alert';
 
 interface AuthorizationCardProps {
   serverId: string;
-  workspaceId: string;
   serverStatus: 'starting' | 'running' | 'stopped' | 'error';
   authInfo?: {
     required: boolean;
@@ -27,7 +26,6 @@ interface AuthorizationCardProps {
 
 export function AuthorizationCard({
   serverId,
-  workspaceId,
   serverStatus,
   authInfo,
   onRestartServer,
@@ -47,11 +45,7 @@ export function AuthorizationCard({
       setIsLoading(true);
       try {
         // getSecrets returns all secrets for the server, we need to find SECRET_MCP_AUTH_TOKEN
-        const secrets = await window.electronAPI?.getSecrets(
-          serverId,
-          'workspace',
-          workspaceId
-        );
+        const secrets = await window.electronAPI?.getSecrets(serverId);
         const token = secrets?.['SECRET_MCP_AUTH_TOKEN'];
         if (token) {
           setExistingToken(token);
@@ -65,7 +59,7 @@ export function AuthorizationCard({
     };
 
     loadExistingToken();
-  }, [serverId, workspaceId]);
+  }, [serverId]);
 
   const handleSaveAndRestart = async () => {
     if (!authToken.trim()) {
@@ -79,13 +73,7 @@ export function AuthorizationCard({
 
     try {
       // Set the secret via IPC
-      await window.electronAPI?.setSecret(
-        serverId,
-        'SECRET_MCP_AUTH_TOKEN',
-        authToken.trim(),
-        'workspace',
-        workspaceId
-      );
+      await window.electronAPI?.setSecret(serverId, 'SECRET_MCP_AUTH_TOKEN', authToken.trim());
 
       setExistingToken(authToken.trim());
       setSuccess(true);
@@ -108,12 +96,7 @@ export function AuthorizationCard({
     setSuccess(false);
 
     try {
-      await window.electronAPI?.deleteSecret(
-        serverId,
-        'SECRET_MCP_AUTH_TOKEN',
-        'workspace',
-        workspaceId
-      );
+      await window.electronAPI?.deleteSecret(serverId, 'SECRET_MCP_AUTH_TOKEN');
 
       setAuthToken('');
       setExistingToken(null);
