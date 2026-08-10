@@ -114,7 +114,6 @@ EXECUTOR TYPES:
    Field: code (string with async function body)
    Available context:
    - params: input parameters object
-   - context.session.workspaceId: current workspace ID
    - context.session.projectRoot: project root path
    - context.session.clientType: client type (claude-code, cursor, etc.)
    - context.request.timestamp: request timestamp (Unix ms)
@@ -232,7 +231,6 @@ EXECUTOR TYPES:
 3. "function" - JavaScript async function for dynamic content generation.
    Field: code (string with async function body)
    Available context:
-   - context.session.workspaceId: current workspace ID
    - context.session.projectRoot: project root path
    - context.session.clientType: client type (claude-code, cursor, etc.)
    - context.request.timestamp: request timestamp (Unix ms)

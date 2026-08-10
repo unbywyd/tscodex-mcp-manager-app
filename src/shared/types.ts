@@ -268,7 +268,6 @@ export interface ConnectSessionRequest {
 
 export interface ConnectSessionResponse {
   sessionId: string;
-  workspaceId: string;
   mcpServers: Record<string, string>;
 }
 

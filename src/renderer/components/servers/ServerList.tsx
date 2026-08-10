@@ -19,8 +19,6 @@ export function ServerList({ onOpenServerDetails, onOpenMcpTools }: ServerListPr
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
 
-  const isGlobalWorkspace = true;
-
   // Debounce search query
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -46,25 +44,12 @@ export function ServerList({ onOpenServerDetails, onOpenMcpTools }: ServerListPr
     fetchMcpToolsStatus();
   }, [fetchMcpToolsStatus]);
 
-  // For global: count all running servers
-  // For workspace: count running servers that are enabled for this workspace
-  const runningServersCount = isGlobalWorkspace
-    ? filteredServers.filter((s) => s.status === 'running').length
-    : filteredServers.filter((s) => s.status === 'running' && true).length;
+  const runningServersCount = filteredServers.filter((s) => s.status === 'running').length;
 
   const handleRestartAll = async () => {
     setIsRestarting(true);
     try {
-      if (isGlobalWorkspace) {
-        // Global: restart all running servers
-        await restartAllServers();
-      } else {
-        // Workspace: restart only servers enabled for this workspace
-        const serversToRestart = servers.filter(
-          (s) => s.status === 'running' && true
-        );
-        await Promise.all(serversToRestart.map((s) => restartServer(s.id)));
-      }
+      await restartAllServers();
     } catch (err) {
       console.error('Failed to restart servers:', err);
     } finally {
@@ -92,12 +77,7 @@ export function ServerList({ onOpenServerDetails, onOpenMcpTools }: ServerListPr
     return (
       <>
         <div className="space-y-6">
-          {/* MCP Tools card - only for global workspace */}
-          {isGlobalWorkspace && (
-            <McpToolsCard
-              onOpenDetails={onOpenMcpTools}
-            />
-          )}
+          <McpToolsCard onOpenDetails={onOpenMcpTools} />
 
           {/* Empty state for external servers */}
           <div className="flex items-center justify-center min-h-[400px]">
@@ -116,7 +96,7 @@ export function ServerList({ onOpenServerDetails, onOpenMcpTools }: ServerListPr
               <p className="text-gray-400 mb-6 leading-relaxed">
                 Add external MCP servers to connect to more tools and resources.
               </p>
-              {isGlobalWorkspace && (
+              {(
                 <button
                   onClick={() => setShowAddServer(true)}
                   className="btn btn-primary flex items-center mx-auto"
@@ -159,8 +139,8 @@ export function ServerList({ onOpenServerDetails, onOpenMcpTools }: ServerListPr
 
             {/* Right side buttons */}
             <div className="flex items-center gap-2">
-              {/* Add Server button (icon only) - only for global workspace */}
-              {isGlobalWorkspace && (
+              {/* Add Server button (icon only) */}
+              {(
                 <button
                   onClick={() => setShowAddServer(true)}
                   className="btn btn-primary p-2 flex-shrink-0"
@@ -200,8 +180,8 @@ export function ServerList({ onOpenServerDetails, onOpenMcpTools }: ServerListPr
         {/* Scrollable content */}
         <div className="flex-1 overflow-y-auto px-6 py-4">
           <div className="space-y-4">
-            {/* MCP Tools card - only for global workspace */}
-            {isGlobalWorkspace && (
+            {/* MCP Tools card */}
+            {(
               <McpToolsCard
                 onOpenDetails={onOpenMcpTools}
               />
@@ -230,8 +210,8 @@ export function ServerList({ onOpenServerDetails, onOpenMcpTools }: ServerListPr
               ))
             )}
 
-            {/* Add server card - only for global workspace */}
-            {isGlobalWorkspace && (
+            {/* Add server card */}
+            {(
               <button
                 onClick={() => setShowAddServer(true)}
                 className="w-full card card-hover p-4 flex items-center justify-center gap-2 text-gray-400 hover:text-white"

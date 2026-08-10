@@ -537,7 +537,6 @@ export function ToolEditor({ tool, onClose }: ToolEditorProps) {
                 <ul className="list-disc list-inside ml-2 space-y-0.5">
                   <li><code>{'{{paramName}}'}</code> - Input parameters from schema</li>
                   <li><code>{'{{SECRET_KEY_NAME}}'}</code> - Secret (e.g., <code>{'{{SECRET_API_KEY}}'}</code>)</li>
-                  <li><code>{'{{SESSION.workspaceId}}'}</code> - Current workspace ID</li>
                   <li><code>{'{{SESSION.projectRoot}}'}</code> - Project root path</li>
                   <li><code>{'{{REQUEST.timestamp}}'}</code> - Request timestamp</li>
                   <li><code>{'{{REQUEST.requestId}}'}</code> - Unique request ID</li>
@@ -565,7 +564,6 @@ export function ToolEditor({ tool, onClose }: ToolEditorProps) {
                 <p className="font-medium">Available in context:</p>
                 <ul className="list-disc list-inside ml-2 space-y-0.5">
                   <li><code>params</code> - Input parameters from schema</li>
-                  <li><code>context.session.workspaceId</code> - Current workspace ID</li>
                   <li><code>context.session.projectRoot</code> - Project root path</li>
                   <li><code>context.session.clientType</code> - Client type (claude-code, cursor, etc.)</li>
                   <li><code>context.request.timestamp</code> - Request timestamp (Unix ms)</li>

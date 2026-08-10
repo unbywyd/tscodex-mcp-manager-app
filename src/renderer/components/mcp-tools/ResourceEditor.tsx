@@ -494,7 +494,6 @@ export function ResourceEditor({ resource, onClose }: ResourceEditorProps) {
                 <p className="font-medium">Available placeholders:</p>
                 <ul className="list-disc list-inside ml-2 space-y-0.5">
                   <li><code>{'{{SECRET_KEY_NAME}}'}</code> - Secret (e.g., <code>{'{{SECRET_API_KEY}}'}</code>)</li>
-                  <li><code>{'{{SESSION.workspaceId}}'}</code> - Current workspace ID</li>
                   <li><code>{'{{SESSION.projectRoot}}'}</code> - Project root path</li>
                 </ul>
               </div>
@@ -520,7 +519,6 @@ export function ResourceEditor({ resource, onClose }: ResourceEditorProps) {
                 <p className="font-medium">Available in context:</p>
                 <ul className="list-disc list-inside ml-2 space-y-0.5">
                   <li><code>params</code> - Empty object for resources</li>
-                  <li><code>context.session.workspaceId</code> - Current workspace ID</li>
                   <li><code>context.session.projectRoot</code> - Project root path</li>
                   <li><code>context.utils.fetch</code> - HTTP fetch function</li>
                   <li><code>context.utils.log</code> - Logging function</li>

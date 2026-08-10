@@ -30,7 +30,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Secrets (secure access)
   // scope: 'global' | 'workspace'
-  // workspaceId is optional, required for 'workspace' scope
   getSecrets: (serverId: string) =>
     ipcRenderer.invoke('secrets:get', serverId),
   setSecret: (serverId: string, key: string, value: string) =>

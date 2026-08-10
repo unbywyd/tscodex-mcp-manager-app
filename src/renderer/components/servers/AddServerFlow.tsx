@@ -212,7 +212,6 @@ export function AddServerFlow({ onClose, onServerAdded }: AddServerFlowProps) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           serverId,
-          workspaceId: 'global',
         }),
       });
 
@@ -295,8 +294,7 @@ export function AddServerFlow({ onClose, onServerAdded }: AddServerFlowProps) {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             serverId,
-            workspaceId: 'global',
-          }),
+            }),
         });
       } else {
         // Could not start or no port - use available data

@@ -41,14 +41,12 @@ export function setupMcpToolsEndpoint(router: Router, ctx: McpToolsEndpointConte
       };
 
       // Extract session context from headers
-      const workspaceId = (req.headers['x-workspace-id'] as string) || 'global';
       const projectRoot = req.headers['x-project-root'] as string | undefined;
       const clientType = req.headers['x-client-type'] as string | undefined;
 
       await secretStore.loadMcpToolsSecrets();
 
       const response = await mcpServer.handleRequest(request, {
-        workspaceId,
         projectRoot,
         clientType,
       });
@@ -97,7 +95,6 @@ export function setupMcpToolsEndpoint(router: Router, ctx: McpToolsEndpointConte
     res.setHeader('Connection', 'keep-alive');
 
     // Extract session context from headers/query
-    const workspaceId = (req.query.workspaceId as string) || 'global';
     const projectRoot = req.query.projectRoot as string | undefined;
     const clientType = req.query.clientType as string | undefined;
 

@@ -3,7 +3,6 @@
  *
  * Supports placeholders:
  * - {{paramName}} - Input parameters
- * - {{SESSION.workspaceId}} - Workspace ID
  * - {{SESSION.projectRoot}} - Project root path
  * - {{SESSION.clientType}} - Client type
  * - {{REQUEST.timestamp}} - Request timestamp
@@ -28,7 +27,6 @@ function buildSubstitutionMap(
     // Input parameters (direct access)
     ...params,
     // Session context
-    'SESSION.workspaceId': context.session.workspaceId,
     'SESSION.projectRoot': context.session.projectRoot || '',
     'SESSION.clientType': context.session.clientType || '',
     // Request context

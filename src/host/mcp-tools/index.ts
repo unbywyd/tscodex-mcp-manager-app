@@ -77,7 +77,7 @@ export class DynamicMcpServer {
    */
   async handleRequest(
     request: McpRequest,
-    sessionContext: { workspaceId: string; projectRoot?: string; clientType?: string }
+    sessionContext: { projectRoot?: string; clientType?: string }
   ): Promise<McpResponse> {
     const { method, params, id } = request;
 
@@ -180,7 +180,7 @@ export class DynamicMcpServer {
 
   private async handleToolsCall(
     params: { name: string; arguments?: Record<string, unknown> },
-    sessionContext: { workspaceId: string; projectRoot?: string; clientType?: string }
+    sessionContext: { projectRoot?: string; clientType?: string }
   ): Promise<{ content: Array<{ type: string; text: string }> }> {
     const { name, arguments: args = {} } = params;
 
@@ -279,7 +279,7 @@ export class DynamicMcpServer {
 
   private async handleResourcesRead(
     params: { uri: string },
-    sessionContext: { workspaceId: string; projectRoot?: string; clientType?: string }
+    sessionContext: { projectRoot?: string; clientType?: string }
   ): Promise<{ contents: Array<{ uri: string; mimeType?: string; text?: string; blob?: string }> }> {
     const { uri } = params;
 
@@ -319,7 +319,6 @@ export class DynamicMcpServer {
 
   private createContext(
     sessionContext: {
-      workspaceId: string;
       projectRoot?: string;
       clientType?: string;
     },
@@ -329,7 +328,6 @@ export class DynamicMcpServer {
 
     return {
       session: {
-        workspaceId: sessionContext.workspaceId,
         projectRoot: sessionContext.projectRoot,
         clientType: sessionContext.clientType,
       },

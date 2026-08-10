@@ -23,7 +23,6 @@ export function McpToolsCard({ onOpenDetails }: McpToolsCardProps) {
   const { status, enable, disable, isLoading, fetchStatus } = useMcpToolsStore();
   const [isToggling, setIsToggling] = useState(false);
 
-  const isGlobalWorkspace = true;
   const isEnabled = status?.enabled ?? false;
   const toolsCount = status?.enabledToolsCount ?? 0;
   const promptsCount = status?.enabledPromptsCount ?? 0;
@@ -117,7 +116,7 @@ export function McpToolsCard({ onOpenDetails }: McpToolsCardProps) {
         {/* Actions */}
         <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
           {/* Enable/Disable toggle - only in global view */}
-          {isGlobalWorkspace && (
+          {(
             <button
               onClick={handleToggleEnabled}
               disabled={isToggling || isLoading}

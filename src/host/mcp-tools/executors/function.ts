@@ -55,7 +55,6 @@ export async function executeFunction(
     params,
     context: {
       session: {
-        workspaceId: context.session.workspaceId,
         projectRoot: context.session.projectRoot,
         clientType: context.session.clientType,
       },

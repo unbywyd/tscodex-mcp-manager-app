@@ -49,8 +49,7 @@ export const API_BASE = `${HOST_BASE}/api`;
 export const WS_URL = `ws://127.0.0.1:${DEFAULT_PORT}/events`;
 
 // MCP endpoints
-export const getMcpUrl = (serverId: string, workspaceId: string): string =>
-  `${getHostBase()}/mcp/${serverId}/${workspaceId}`;
+export const getMcpUrl = (serverId: string): string => `${getHostBase()}/mcp/${serverId}`;
 export const MCP_TOOLS_URL = `http://127.0.0.1:${DEFAULT_PORT}/mcp-tools`;
 export const getMcpToolsUrl = (): string => `${getHostBase()}/mcp-tools`;
 
@@ -120,13 +119,13 @@ export async function apiDelete<T = unknown>(endpoint: string, options?: Request
 /**
  * Get instance health via proxy (avoids CORS issues with MCP servers)
  */
-export async function getInstanceHealth(serverId: string, workspaceId: string) {
-  return apiGet(`/instances/${serverId}/${workspaceId}/health`);
+export async function getInstanceHealth(serverId: string) {
+  return apiGet(`/instances/${serverId}/health`);
 }
 
 /**
  * Get instance metadata via proxy (avoids CORS issues with MCP servers)
  */
-export async function getInstanceMetadata(serverId: string, workspaceId: string) {
-  return apiGet(`/instances/${serverId}/${workspaceId}/metadata`);
+export async function getInstanceMetadata(serverId: string) {
+  return apiGet(`/instances/${serverId}/metadata`);
 }

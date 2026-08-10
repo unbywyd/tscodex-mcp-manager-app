@@ -18,7 +18,6 @@ const GLOBAL_SERVER_ID = '__app__';
 // Scope tag colors
 const scopeColors = {
   global: { bg: 'bg-gray-600', text: 'text-gray-200', label: 'Global' },
-  workspace: { bg: 'bg-blue-600', text: 'text-blue-200', label: 'Workspace' },
 };
 
 export function SecretsView({}: SecretsViewProps) {
@@ -262,9 +261,8 @@ export function SecretsView({}: SecretsViewProps) {
               <div className="text-center max-w-md">
                 <h3 className="text-xl font-semibold text-white mb-2">No Secrets Configured</h3>
                 <p className="text-gray-400 mb-6 leading-relaxed">
-                  {true
-                    ? 'Add secrets to securely store API keys, tokens, and other sensitive information that will be available to all MCP servers.'
-                    : 'Add workspace-specific secrets that will override global secrets for this workspace. Leave empty to use global secrets.'}
+                  Add secrets to securely store API keys, tokens, and other
+                  sensitive information that will be available to all MCP servers.
                 </p>
                 <p className="text-sm text-gray-500 mb-4">
                   Use the "Add Secret" button above to get started.
@@ -375,26 +373,16 @@ export function SecretsView({}: SecretsViewProps) {
                     </span>{' '}
                     secrets (lowest priority)
                   </li>
-                  {false && (
-                    <li>
-                      <span className="px-1.5 py-0.5 text-xs font-medium rounded bg-blue-600 text-blue-200">
-                        Workspace
-                      </span>{' '}
-                      secrets override global
-                    </li>
-                  )}
                   <li>
                     <span className="px-1.5 py-0.5 text-xs font-medium rounded bg-emerald-600 text-emerald-200">
                       Server
                     </span>{' '}
-                    secrets override {true
-                    ? 'global' : 'workspace'} (highest priority)
+                    secrets override global (highest priority)
                   </li>
                 </ol>
                 <p className="text-sm text-gray-500 mt-2">
-                  {true
-                    ? 'Global secrets apply to all workspaces unless overridden.'
-                    : 'Workspace secrets override global secrets. Use "Reset to Global" to clear workspace-specific secrets.'}
+                  Global secrets apply to every server unless that server sets
+                  its own value.
                 </p>
               </div>
             </div>

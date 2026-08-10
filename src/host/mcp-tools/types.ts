@@ -123,7 +123,6 @@ export interface ExecutionContext {
   /** Session information */
   session: {
     /** Current workspace ID */
-    workspaceId: string;
     /** Project root path (if available) */
     projectRoot?: string;
     /** Client type (e.g., 'claude-code', 'cursor') */
@@ -160,7 +159,6 @@ export interface ExecutionContext {
  * - {{paramName}} - Any parameter defined in inputSchema
  *
  * Session Context:
- * - {{SESSION.workspaceId}} - Current workspace ID
  * - {{SESSION.projectRoot}} - Project root path
  * - {{SESSION.clientType}} - Client type
  *
@@ -178,7 +176,6 @@ export interface ExecutionContext {
 export const PLACEHOLDER_DOCS = {
   params: 'Input parameters from tool call (e.g., {{city}}, {{query}})',
   session: {
-    workspaceId: '{{SESSION.workspaceId}} - Current workspace ID',
     projectRoot: '{{SESSION.projectRoot}} - Project root path',
     clientType: '{{SESSION.clientType}} - Client type (claude-code, cursor, etc.)',
   },

@@ -245,13 +245,8 @@ export function SignInModal({ isOpen, onClose }: SignInModalProps) {
 
                 <h3 className="text-white font-medium mt-6 mb-3">Authentication Token</h3>
                 <p className="text-gray-300 leading-relaxed">
-                  The authentication token is stored as <code className="px-1.5 py-0.5 bg-bg-secondary rounded font-mono text-sm">SECRET_MCP_AUTH_TOKEN</code> in the server's configuration. This token can be set at three different levels:
+                  The authentication token is stored as <code className="px-1.5 py-0.5 bg-bg-secondary rounded font-mono text-sm">SECRET_MCP_AUTH_TOKEN</code> in the server's secrets. Set it once per server — it applies wherever that server is used.
                 </p>
-                <ul className="list-disc list-inside text-gray-300 space-y-2 mt-3 ml-2">
-                  <li><strong>Globally:</strong> Set in the Global workspace secrets, applying to all workspaces by default</li>
-                  <li><strong>Workspace:</strong> Override the global token for a specific workspace</li>
-                  <li><strong>Server:</strong> Override both global and workspace tokens for a specific server instance</li>
-                </ul>
 
                 <h3 className="text-white font-medium mt-6 mb-3">Configuration</h3>
                 <p className="text-gray-300 leading-relaxed">

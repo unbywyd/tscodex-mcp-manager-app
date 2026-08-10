@@ -13,7 +13,7 @@ export class PortManager {
 
   /**
    * Allocate a port for a server instance
-   * @param key Unique key (e.g., "serverId:workspaceId")
+   * @param key Unique key (server id)
    * @returns Allocated port number
    */
   async allocate(key: string): Promise<number> {

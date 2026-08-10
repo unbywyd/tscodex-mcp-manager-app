@@ -42,7 +42,6 @@ import {
   AlertDialogTitle,
 } from '../ui/alert-dialog';
 import { UpdateCheckModal } from './UpdateCheckModal';
-import { getMcpUrl } from '../../lib/api';
 
 interface ServerCardProps {
   server: ServerInfo;
@@ -66,11 +65,6 @@ export function ServerCard({ server, onOpenDetails }: ServerCardProps) {
 
   // Check if server can be updated (has fixed version, not local, has update available)
   const canUpdate = server.hasUpdate && server.installType !== 'local' && server.packageVersion && server.packageVersion !== 'latest';
-
-  // Разбиение по проектам убрано: сервер один на приложение и всегда включён.
-  // Константы, а не вычисление — ветки «чужой проект» ниже просто не рендерятся.
-  const isGlobalWorkspace = true;
-  const isEnabledForWorkspace = true;
 
   const statusColors = {
     running: 'bg-status-running',
@@ -181,18 +175,12 @@ export function ServerCard({ server, onOpenDetails }: ServerCardProps) {
     }
   };
 
-  // For workspace view, show dimmed if disabled
-  const cardOpacity = !isGlobalWorkspace && !isEnabledForWorkspace ? 'opacity-50' : '';
-  // For workspace view, slightly darken the background
-  const cardBgClass = !isGlobalWorkspace ? '!bg-bg-secondary' : '';
 
   // Determine if server is active (running and enabled)
-  const isActive = isGlobalWorkspace
-    ? server.status === 'running'
-    : server.status === 'running' && isEnabledForWorkspace;
+  const isActive = server.status === 'running';
   
   // Determine if server is inactive (stopped or disabled)
-  const isInactive = server.status === 'stopped' || (!isGlobalWorkspace && !isEnabledForWorkspace);
+  const isInactive = server.status === 'stopped';
 
   // Card styling with gradient based on status
   const getCardStyle = () => {
@@ -227,7 +215,7 @@ export function ServerCard({ server, onOpenDetails }: ServerCardProps) {
   return (
     <>
       <div
-        className={`card p-4 relative group cursor-pointer hover:border-border-hover transition-colors ${cardOpacity} ${cardBgClass} ${borderColorClass} overflow-hidden`}
+        className={`card p-4 relative group cursor-pointer hover:border-border-hover transition-colors ${borderColorClass} overflow-hidden`}
         onClick={handleCardClick}
         style={getCardStyle()}
       >
@@ -246,20 +234,6 @@ export function ServerCard({ server, onOpenDetails }: ServerCardProps) {
                 <span className={`w-2 h-2 rounded-full ${statusColors[server.status]}`} />
                 <span className="text-xs text-gray-400">{statusLabels[server.status]}</span>
               </div>
-              {/* Workspace enabled/disabled badge */}
-              {!isGlobalWorkspace && (
-                <>
-                  {isEnabledForWorkspace && server.status === 'running' ? (
-                    <span className="px-1.5 py-0.5 text-xs font-medium rounded bg-emerald-900/50 text-emerald-400">
-                      Enabled
-                    </span>
-                  ) : !isEnabledForWorkspace ? (
-                    <span className="px-1.5 py-0.5 text-xs font-medium rounded bg-gray-700 text-gray-400">
-                      Disabled
-                    </span>
-                  ) : null}
-                </>
-              )}
               {/* Update available badge */}
               {canUpdate && (
                 <span className="px-1.5 py-0.5 text-xs font-medium rounded bg-amber-900/50 text-amber-400 flex items-center gap-1">
@@ -311,8 +285,8 @@ export function ServerCard({ server, onOpenDetails }: ServerCardProps) {
               )}
             </div>
 
-            {/* MCP URL - only show if running (and enabled for non-global workspace) */}
-            {server.status === 'running' && server.port && (isGlobalWorkspace || isEnabledForWorkspace) && (
+            {/* MCP URL - only show if running */}
+            {server.status === 'running' && server.port && (
               <div className="flex items-center gap-2 mt-2">
                 <Link2 className="w-3.5 h-3.5 text-gray-500 flex-shrink-0" />
                 <code className="text-xs text-emerald-400 bg-emerald-900/20 px-1.5 py-0.5 rounded truncate">
@@ -324,9 +298,6 @@ export function ServerCard({ server, onOpenDetails }: ServerCardProps) {
 
           {/* Actions */}
           <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-            {isGlobalWorkspace ? (
-              // Global workspace: Show Start/Stop/Restart controls + Settings + Menu
-              <>
                 {server.status === 'running' ? (
                   <>
                     <button
@@ -428,44 +399,6 @@ export function ServerCard({ server, onOpenDetails }: ServerCardProps) {
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
-              </>
-            ) : (
-              // Workspace view: Enable/Disable toggle + Start button if stopped
-              <>
-                {/* Start button - show if enabled for workspace but server is stopped */}
-                {isEnabledForWorkspace && server.status === 'stopped' && (
-                  <button
-                    onClick={handleStart}
-                    disabled={isLoading}
-                    className="btn-icon text-emerald-400 hover:text-emerald-300"
-                    title="Start server"
-                  >
-                    {isLoading ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Play className="w-4 h-4" />
-                    )}
-                  </button>
-                )}
-                {/* Enable/Disable toggle */}
-                <button
-                  onClick={handleToggleEnabled}
-                  disabled={isLoading}
-                  className={`btn-icon ${
-                    isEnabledForWorkspace ? 'text-emerald-400 hover:text-emerald-300' : 'text-gray-500 hover:text-gray-400'
-                  }`}
-                  title={isEnabledForWorkspace ? 'Disable for this workspace' : 'Enable for this workspace'}
-                >
-                  {isLoading ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : isEnabledForWorkspace ? (
-                    <Power className="w-4 h-4" />
-                  ) : (
-                    <PowerOff className="w-4 h-4" />
-                  )}
-                </button>
-              </>
-            )}
 
             {/* Navigation indicator */}
             <ChevronRight className="w-5 h-5 text-gray-600 opacity-0 group-hover:opacity-100 transition-opacity" />
@@ -486,15 +419,8 @@ export function ServerCard({ server, onOpenDetails }: ServerCardProps) {
             <AlertDialogDescription className="pt-2">
               <p className="mb-3">
                 The server <span className="font-semibold text-white">"{server.displayName}"</span> needs to be started
-                {!isEnabledForWorkspace && ' and enabled for this workspace'} before you can access it.
+                before you can access it.
               </p>
-              {!isEnabledForWorkspace && (
-                <div className="bg-yellow-500/10 border border-yellow-500/30 rounded-md p-3 mb-3">
-                  <p className="text-sm text-yellow-400">
-                    This server is currently disabled for this workspace. Enabling it will make it available here.
-                  </p>
-                </div>
-              )}
               {server.status !== 'running' && (
                 <div className="bg-blue-500/10 border border-blue-500/30 rounded-md p-3">
                   <p className="text-sm text-blue-400">
@@ -514,20 +440,12 @@ export function ServerCard({ server, onOpenDetails }: ServerCardProps) {
               {isStartingFromDialog ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  {!isEnabledForWorkspace && server.status !== 'running'
-                    ? 'Enabling & Starting...'
-                    : !isEnabledForWorkspace
-                    ? 'Enabling...'
-                    : 'Starting...'}
+                  Starting...
                 </>
               ) : (
                 <>
                   <Play className="w-4 h-4" />
-                  {!isEnabledForWorkspace && server.status !== 'running'
-                    ? 'Enable & Start Server'
-                    : !isEnabledForWorkspace
-                    ? 'Enable Server'
-                    : 'Start Server'}
+                  Start Server
                 </>
               )}
             </AlertDialogAction>
