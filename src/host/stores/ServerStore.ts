@@ -7,6 +7,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import { v4 as uuid } from 'uuid';
 import type { ServerTemplate, InstallType, ServerTransport } from '../../shared/types';
+import { DEFAULT_SERVER_PERMISSIONS } from '../../shared/types';
 import { getUserDataPath } from '../../shared/utils';
 
 export class ServerStore {
@@ -108,6 +109,10 @@ export class ServerStore {
       displayName: data.displayName || data.packageName || 'Unknown Server',
       description: data.description,
       defaultConfig: {},
+      // Права задаём явно: без них ProcessManager подставляет legacy-набор, где
+      // секреты отдаются все. Новый сервер не должен получать чужие ключи
+      // только потому, что владелец их ещё не настроил.
+      permissions: DEFAULT_SERVER_PERMISSIONS,
       packageInfo: data.packageInfo,
       createdAt: now,
       updatedAt: now,

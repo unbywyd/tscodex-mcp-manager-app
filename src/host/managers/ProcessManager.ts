@@ -21,7 +21,7 @@ import {
   HEALTH_CHECK_INTERVAL,
   HEALTH_CHECK_MAX_ATTEMPTS,
   DEFAULT_MCP_PATH,
-  LEGACY_SERVER_PERMISSIONS,
+  DEFAULT_SERVER_PERMISSIONS,
 } from '../../shared/types';
 
 interface ProcessInfo {
@@ -93,11 +93,8 @@ export class ProcessManager {
     const server = await this.serverStore.get(serverId);
     if (!server) return undefined;
 
-    // Get global permissions from server template
-    const globalPerms = server.permissions;
-    if (!globalPerms) return undefined; // Use legacy behavior
-
-    return globalPerms;
+    // Не заданы — вызывающий возьмёт безопасный набор, см. buildEnvironment.
+    return server.permissions;
   }
 
   /**
@@ -498,8 +495,10 @@ export class ProcessManager {
     userProfile?: { email: string; fullName: string } | null,
     permissions?: ServerPermissions
   ): Promise<NodeJS.ProcessEnv> {
-    // Use legacy permissions if not specified (backward compatibility)
-    const effectivePermissions = permissions || LEGACY_SERVER_PERMISSIONS;
+    // Прав нет — берём безопасный набор, а не разрешительный. Раньше здесь
+    // стоял LEGACY_SERVER_PERMISSIONS с secrets.mode='all': сервер, которому
+    // права ещё не настроили, получал разом все ключи из хранилища.
+    const effectivePermissions = permissions || DEFAULT_SERVER_PERMISSIONS;
 
     // Merge config
     const config = {
